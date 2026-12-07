@@ -70,8 +70,9 @@ minimal — pitch, install, development setup, links. Do not add feature lists,
 provider tables, or FAQ content back into it; that duplication is what caused
 the README to drift out of date.
 
-**Before cutting a release**, refresh the site's enumerable facts — it is not
-automated. The checklist lives in `../site/CLAUDE.md` under "Before a plugin
+**Before cutting a release**, refresh the site's enumerable facts. A release shipped
+through the agent pipeline (`ship.yml`, below) has an agent do this in a site PR; a
+release cut by hand still needs it done by hand. The checklist lives in `../site/CLAUDE.md` under "Before a plugin
 release" and covers the provider list, bundled skills, built-in tools,
 `minAppVersion`, and platform support. Changing `PROVIDER_TEMPLATES`,
 `BUILT_IN_TOOL_IDS`, `src/skills/defaults/`, or `manifest.json` means the site
@@ -114,6 +115,14 @@ setting row wanting something that *looks* like a button, and matches Obsidian's
 button metrics (`height: var(--input-height)`, `4px 12px`) so it sits flush next
 to real ones. `obsidian://` deep links are exempt — the app's protocol handler
 takes those, no window involved.
+
+## Agent pipeline
+
+Issues labelled `auto-implement` by an org member are implemented by a coding agent in
+CI, reviewed to bot-clean, published as a beta, and shipped by a `/release` comment.
+How it works, its security model and its one-time setup are in
+[.github/AGENT_PIPELINE.md](.github/AGENT_PIPELINE.md). If you are that agent: the
+workflow prompt tells you your task; this file's rules still apply in full.
 
 ## Architecture
 

@@ -1,0 +1,68 @@
+name: Agent pipeline credentials
+description: >
+    Mints the pipeline GitHub App's installation token, optionally checks that a user
+    belongs to the org, and makes the token the job's git and gh credential.
+    See .github/AGENT_PIPELINE.md.
+
+inputs:
+    app-client-id:
+        description: Client ID of the pipeline GitHub App (vars.PIPELINE_APP_CLIENT_ID).
+        required: true
+    app-private-key:
+        description: Private key of the pipeline GitHub App (secrets.PIPELINE_APP_PRIVATE_KEY).
+        required: true
+    member:
+        description: Login that must belong to the repository's org. Empty skips the check.
+        default: ""
+    repositories:
+        description: Comma-separated repositories (in the same org) the token may act on.
+        default: smart-second-brain
+
+outputs:
+    token:
+        description: The installation token (also exported as GH_TOKEN for later steps).
+        value: ${{ steps.token.outputs.token }}
+
+runs:
+    using: composite
+    steps:
+        - id: token
+          uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+          with:
+              client-id: ${{ inputs.app-client-id }}
+              private-key: ${{ inputs.app-private-key }}
+              owner: ${{ github.repository_owner }}
+              repositories: ${{ inputs.repositories }}
+
+        # Org membership, not repo permission: the trigger is open to anyone in the org.
+        # The App's "Members: read" permission lets this see private memberships too,
+        # which the workflow's own GITHUB_TOKEN cannot.
+        - name: Check org membership
+          if: inputs.member != ''
+          shell: bash
+          env:
+              GH_TOKEN: ${{ steps.token.outputs.token }}
+              MEMBER: ${{ inputs.member }}
+              ORG: ${{ github.repository_owner }}
+          run: |
+              if gh api "orgs/$ORG/members/$MEMBER" --silent 2>/dev/null; then
+                echo "$MEMBER is a member of $ORG."
+              else
+                echo "::error::$MEMBER is not a member of $ORG; ignoring this trigger."
+                exit 1
+              fi
+
+        # Pushes, tags and PRs made with the App token trigger other workflows (CI,
+        # release.yml, the review bot); ones made with GITHUB_TOKEN would not. Checkouts in
+        # these workflows use persist-credentials: false so this helper is the one git uses.
+        - name: Use the App token for git and gh
+          shell: bash
+          env:
+              TOKEN: ${{ steps.token.outputs.token }}
+              SLUG: ${{ steps.token.outputs.app-slug }}
+          run: |
+              echo "GH_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+              GH_TOKEN="$TOKEN" gh auth setup-git
+              id=$(GH_TOKEN="$TOKEN" gh api "users/${SLUG}%5Bbot%5D" --jq .id)
+              git config --global user.name "${SLUG}[bot]"
+              git config --global user.email "${id}+${SLUG}[bot]@users.noreply.github.com"

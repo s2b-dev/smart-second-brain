@@ -1,0 +1,61 @@
+name: Run coding agent
+description: >
+    Runs the coding agent headless on a prompt. The pipeline's only dependency on a
+    specific agent lives here: swap this action's body to change agents.
+    See .github/AGENT_PIPELINE.md.
+
+inputs:
+    prompt:
+        description: The task. Pass untrusted text (issue bodies, titles) by reference, never inline.
+        required: true
+    auth-token:
+        description: Claude Code OAuth token (secrets.AGENT_OAUTH_TOKEN). Either this or api-key.
+        default: ""
+    api-key:
+        description: Anthropic API key (secrets.AGENT_API_KEY). Either this or auth-token.
+        default: ""
+    model:
+        description: Model id.
+        default: claude-opus-5-5
+    max-turns:
+        description: Upper bound on agent turns for one run.
+        default: "200"
+    working-directory:
+        description: Directory the agent starts in.
+        default: .
+    add-dirs:
+        description: Space-separated extra directories the agent may read and edit.
+        default: ""
+
+runs:
+    using: composite
+    steps:
+        - name: Install the agent
+          shell: bash
+          run: npm install --global --no-fund --no-audit @anthropic-ai/claude-code@2.1.337
+
+        # Only the agent's final message is printed: run logs are public on this repo, and
+        # the full transcript could echo tool output. The final message goes to the summary.
+        - name: Run the agent
+          shell: bash
+          working-directory: ${{ inputs.working-directory }}
+          env:
+              PROMPT: ${{ inputs.prompt }}
+              AUTH_TOKEN: ${{ inputs.auth-token }}
+              API_KEY: ${{ inputs.api-key }}
+              MODEL: ${{ inputs.model }}
+              MAX_TURNS: ${{ inputs.max-turns }}
+              ADD_DIRS: ${{ inputs.add-dirs }}
+          run: |
+              if [ -n "$AUTH_TOKEN" ]; then export CLAUDE_CODE_OAUTH_TOKEN="$AUTH_TOKEN"; fi
+              if [ -n "$API_KEY" ]; then export ANTHROPIC_API_KEY="$API_KEY"; fi
+              if [ -z "$AUTH_TOKEN$API_KEY" ]; then
+                echo "::error::Set secrets.AGENT_OAUTH_TOKEN or secrets.AGENT_API_KEY."
+                exit 1
+              fi
+              args=(--print --model "$MODEL" --max-turns "$MAX_TURNS" --dangerously-skip-permissions)
+              for dir in $ADD_DIRS; do args+=(--add-dir "$dir"); done
+              set -o pipefail
+              claude "${args[@]}" "$PROMPT" | tee agent-final-message.txt
+              { echo "### Agent's final message"; echo; cat agent-final-message.txt; } >> "$GITHUB_STEP_SUMMARY"
+              rm -f agent-final-message.txt
