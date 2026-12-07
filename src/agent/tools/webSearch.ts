@@ -388,7 +388,8 @@ export function createWebSearchTool(agentId = "") {
 				return `Error: Web search timed out after ${FETCH_TIMEOUT_MS}ms.`;
 			}
 			const message = error instanceof Error ? error.message : String(error);
-			Logger.error(`[web_search] Failed for "${trimmed}"`, error);
+			// The query is left out: it can carry note text, and errors land in the diagnostics report.
+			Logger.error(`[web_search] ${provider} search failed`, error);
 			return `Error searching the web: ${message}`;
 		}
 	};

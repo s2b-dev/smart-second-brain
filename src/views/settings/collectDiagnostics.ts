@@ -1,4 +1,5 @@
 import { type App, Platform, apiVersion, getLanguage } from "obsidian";
+import type { AgentManager } from "../../agent/AgentManager";
 import type SecondBrainPlugin from "../../main";
 import { getProviderTemplate } from "../../providers/index";
 import { parsePrivacyMembershipFilter } from "../../lib/views";
@@ -80,9 +81,11 @@ export function collectDiagnostics(plugin: SecondBrainPlugin): DiagnosticsSnapsh
 	const agent = safely(() => data.getSelectedAgent(), undefined);
 	const skillsService = plugin.skillsService;
 	const skillsOn = safely(() => {
-		if (!agent || !skillsService?.isDiscovered()) return null;
-		return [...skillsService.getCachedSkills().keys()]
-			.filter((name) => agent.skills[name]?.enabled ?? true)
+		const agentManager = plugin.agentManager as AgentManager | undefined;
+		if (!agent || !agentManager || !skillsService?.isDiscovered()) return null;
+		return [...skillsService.getCachedSkills()]
+			.filter(([name, meta]) => agentManager.isSkillActive(agent, name, meta))
+			.map(([name]) => name)
 			.sort((a, b) => a.localeCompare(b));
 	}, null);
 	const toolsOff = agent ? BUILT_IN_TOOL_IDS.filter((id) => agent.toolsConfig[id]?.enabled === false) : [];

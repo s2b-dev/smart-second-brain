@@ -986,6 +986,19 @@ export class AgentManager {
 		return !declaresBuiltInTool;
 	}
 
+	/**
+	 * Whether a skill actually reaches this agent's model: switched on, its backing plugin
+	 * enabled, and not stranded by `skillHasUsableTools`. The same three gates the prompt's
+	 * `<available_skills>` block applies; the diagnostics report reads it so a bug report
+	 * never lists a skill the agent cannot load.
+	 */
+	isSkillActive(agentCfg: AgentConfig, name: string, meta: SkillMetadata): boolean {
+		if (!(agentCfg.skills[name]?.enabled ?? true)) return false;
+		if (meta.corePluginId && !this.isInternalPluginEnabled(meta.corePluginId)) return false;
+		if (meta.linkedPluginId && !this.isPluginEnabled(meta.linkedPluginId)) return false;
+		return this.skillHasUsableTools(agentCfg, meta);
+	}
+
 	/** Whether an enabled plugin exposes a public `api`, i.e. gets an `exec_<plugin>` tool. */
 	private pluginOffersExecTool(pluginId: string): boolean {
 		return this.resolvePluginIntegrations().some((integ) => integ.pluginId === pluginId);
