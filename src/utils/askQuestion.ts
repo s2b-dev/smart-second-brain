@@ -3,7 +3,7 @@
  * the text the model reads back. Pure and store-free, so the tool, the chat store and the
  * question bar all share one definition.
  *
- * The tool never runs. LangChain's human-in-the-loop middleware pauses the call and the
+ * The tool never runs. The pause middleware (`agent/pauseForUser.ts`) pauses the call and the
  * user's answer becomes the tool result (a `respond` decision), so the strings built here
  * are that result. They are JSON so the chat can show a settled question from the
  * checkpoint alone, with no state of its own.
