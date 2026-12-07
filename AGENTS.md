@@ -210,7 +210,7 @@ Decisions the maintainer has made more than once; follow them without re-asking.
 Each of these cost at least one debugging round. Most fail silently.
 
 **Svelte 5**
-- A `$state` proxy silently drops writes to keys that exist on `Object.prototype` (`"constructor"`, `"toString"`), and `$state.snapshot` skips them. Never persist a `Record<string, T>` keyed by a user-chosen name (skill, agent, note); use an array of `{ name, … }` entries or a `SvelteMap`.
+- A `$state` proxy silently drops writes to keys that exist on `Object.prototype` (`"constructor"`, `"toString"`), and `$state.snapshot` skips them. Never persist a `Record<string, T>` keyed by a user-chosen name (skill, agent, note); use an array of `{ name, … }` entries. (A `SvelteMap` is fine for live state, but it does not survive `saveSettings`: the snapshot goes to JSON as-is, and a Map serializes to `{}`.)
 - An `$effect` that reads properties through a `$derived` object refires whenever that object is recomputed, even if the properties it read didn't change. Depend on a value-signature instead: `let sig = $derived(JSON.stringify({ a: s.a, b: s.b }))`, then read `sig` in the effect.
 - TanStack `createQuery` only fetches while its result is read inside an effect; constructing it in a `$derived` leaves it idle forever. For a query that must run regardless of rendering, subscribe a bare `QueryObserver` (`lib/query.ts`, `providers/registrySync.ts`).
 
@@ -232,7 +232,7 @@ Each of these cost at least one debugging round. Most fail silently.
 - Large chats make keyboard animation lag because WebKit restyles the whole tree when a root-level CSS variable changes; `content-visibility` does not help in WebKit. Keep Tailwind's `optimizeUniversalDefaults` on.
 
 **LangChain / LangGraph**
-- A text-only content array on a `HumanMessage` is collapsed to one string on checkpoint read (`messageNormalization.ts`). Extra text blocks merge into the user's query; tag them with a custom field so the array survives, and don't rely on `Array.isArray(content)` after a reload.
+- A text-only content array on a `HumanMessage` is collapsed to one string on checkpoint read (`messageNormalization.ts`). Extra text blocks merge into the user's query; tag attachment blocks with `s2b_attachment: true` so the array survives (a different field needs its own check in `messageNormalization.ts`), and don't rely on `Array.isArray(content)` after a reload.
 - Some OpenAI-compatible servers return messages that aren't branded LangChain `AIMessage` instances; check with `AIMessage.isInstance(m)`, not `instanceof`.
 - A subagent invoked with the parent's config reloads the parent's history through the `__pregel*` and `checkpoint*` keys in `configurable`, including the parent's dangling tool call, and the provider answers 400. Strip every such key and run with the cleaned config (`buildSubAgentMiddleware` in `Agent.ts`). Runnable names must also match the provider's name pattern (`sanitizeRunnableName`).
 - `AsyncLocalStorage.run()` around a generator that `yield`s to its consumer loses the context once the consumer awaits outside the scope; bind each `.next()` instead (`bindAsyncIterableToTransportContext`).
