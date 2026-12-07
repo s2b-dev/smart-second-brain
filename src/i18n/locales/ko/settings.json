@@ -134,10 +134,9 @@
 		"verbose": "개발자 콘솔 로깅",
 		"verbose_desc": "개발자 콘솔에서 상세 로깅을 활성화합니다.",
 		"copy_diagnostics": "진단 정보 복사",
-		"copy_diagnostics_desc": "플러그인 버전, Obsidian 버전, 플랫폼을 한 줄로 복사합니다. 버그 보고서에 바로 붙여 넣을 수 있습니다.",
-		"copy_diagnostics_label": "복사",
-		"diagnostics_copied": "진단 정보를 클립보드에 복사했습니다.",
-		"diagnostics_copy_failed": "클립보드에 복사하지 못했습니다.",
+		"copy_diagnostics_desc": "설정과 최근 오류 보고서를 표시하여 버그 리포트에 붙여 넣을 수 있게 합니다. API 키, 엔드포인트, 노트 내용은 포함하지 않습니다.",
+		"copy_diagnostics_label": "진단 정보 보기",
+		"diagnostics_failed": "진단 보고서를 만들 수 없습니다. 자세한 내용은 콘솔을 확인하세요.",
 		"cleared": "플러그인 데이터를 정리했습니다.",
 		"cleared_partial": "플러그인 데이터를 정리했지만 {indexes}에 저장된 벡터를 삭제하지 못했습니다. 자세한 내용은 콘솔을 확인하세요.",
 		"clear_failed": "플러그인 데이터를 정리하지 못했습니다"

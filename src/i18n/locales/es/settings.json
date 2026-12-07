@@ -136,10 +136,9 @@
 		"verbose": "Registro en la consola de desarrollador",
 		"verbose_desc": "Activa el registro detallado en la consola de desarrollador.",
 		"copy_diagnostics": "Copiar diagnóstico",
-		"copy_diagnostics_desc": "Copia la versión del plugin, la versión de Obsidian y la plataforma en una sola línea, lista para pegar en un informe de errores.",
-		"copy_diagnostics_label": "Copiar",
-		"diagnostics_copied": "Diagnóstico copiado al portapapeles.",
-		"diagnostics_copy_failed": "No se pudo copiar al portapapeles.",
+		"copy_diagnostics_desc": "Muestra un informe de tu configuración y los errores recientes para pegarlo en un informe de error. Sin claves de API, endpoints ni contenido de notas.",
+		"copy_diagnostics_label": "Mostrar diagnóstico",
+		"diagnostics_failed": "No se pudo generar el informe de diagnóstico. Consulta la consola para más detalles.",
 		"cleared": "Datos del plugin eliminados.",
 		"cleared_partial": "Datos del plugin eliminados, pero no se pudieron eliminar los vectores guardados de {indexes}. Consulta la consola para más detalles.",
 		"clear_failed": "No se pudieron limpiar los datos del plugin"

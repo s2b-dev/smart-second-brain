@@ -42,6 +42,13 @@
 	"folder_suggest": {
 		"placeholder": "Ordner suchen…"
 	},
+	"diagnostics": {
+		"title": "Diagnosedaten",
+		"check_private": "Prüfe den Text auf Privates (Fehlermeldungen können Notizpfade enthalten), bevor du ihn öffentlich postest.",
+		"copy": "Kopieren",
+		"copied": "Diagnosedaten in die Zwischenablage kopiert.",
+		"copy_failed": "Kopieren in die Zwischenablage fehlgeschlagen."
+	},
 	"indexing_report": {
 		"title": "Indexierungsbericht",
 		"loading": "Bericht wird geladen…",

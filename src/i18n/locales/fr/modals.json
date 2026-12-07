@@ -42,6 +42,13 @@
 	"folder_suggest": {
 		"placeholder": "Rechercher des dossiers…"
 	},
+	"diagnostics": {
+		"title": "Diagnostic",
+		"check_private": "Vérifiez qu’il ne contient rien de privé (les messages d’erreur peuvent inclure des chemins de notes) avant de le publier.",
+		"copy": "Copier",
+		"copied": "Diagnostic copié dans le presse-papiers.",
+		"copy_failed": "Impossible de copier dans le presse-papiers."
+	},
 	"indexing_report": {
 		"title": "Rapport d’indexation",
 		"loading": "Chargement du rapport…",

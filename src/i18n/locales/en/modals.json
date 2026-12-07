@@ -42,6 +42,13 @@
 	"folder_suggest": {
 		"placeholder": "Search folders..."
 	},
+	"diagnostics": {
+		"title": "Diagnostics",
+		"check_private": "Check this for anything private (error messages can contain note paths) before posting it publicly.",
+		"copy": "Copy",
+		"copied": "Diagnostics copied to clipboard.",
+		"copy_failed": "Could not copy to the clipboard."
+	},
 	"indexing_report": {
 		"title": "Indexing Report",
 		"loading": "Loading report...",

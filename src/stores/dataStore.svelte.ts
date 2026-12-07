@@ -1973,6 +1973,36 @@ export class PluginDataStore {
 	}
 
 	/**
+	 * Every configured string that must never leave the device in a diagnostics report:
+	 * provider auth values (endpoints, headers) and secret IDs with their resolved secrets,
+	 * the LangSmith and web-search keys, and MCP server URLs and headers. The report
+	 * scrubs these from logged problems (`utils/diagnostics.ts`).
+	 */
+	getSensitiveStrings(): string[] {
+		const app = this._plugin.app;
+		const out: string[] = [];
+		const addSecretId = (id: string | undefined) => {
+			if (!id) return;
+			out.push(id);
+			const value = getSecret(app, id);
+			if (value) out.push(value);
+		};
+		for (const state of Object.values(this.#data.providerConfig)) {
+			out.push(...Object.values(state.auth.values));
+			for (const id of Object.values(state.auth.secretIds)) addSecretId(id);
+		}
+		addSecretId(this.#data.langSmithApiKeyId);
+		out.push(this.#data.langSmithEndpoint);
+		for (const id of Object.values(this.#data.webSearchApiKeyIds)) addSecretId(id);
+		for (const agent of Object.values(this.#data.agents)) {
+			for (const server of Object.values(agent.mcpServers ?? {})) {
+				out.push(server.url, ...Object.values(server.headers ?? {}));
+			}
+		}
+		return out.filter((value) => typeof value === "string" && value.length > 0);
+	}
+
+	/**
 	 * Get stored auth state for a provider.
 	 * Returns the stored auth state with secret IDs (not resolved secrets).
 	 */

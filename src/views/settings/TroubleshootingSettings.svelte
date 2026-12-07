@@ -1,5 +1,5 @@
 <script lang="ts">
-import { Notice, Platform, apiVersion } from "obsidian";
+import { Notice } from "obsidian";
 import { t } from "../../i18n";
 import SettingGroup from "../../components/settings/SettingGroup.svelte";
 import SettingItem from "../../components/settings/SettingItem.svelte";
@@ -11,7 +11,9 @@ import { ConfirmModal } from "../../components/modal/ConfirmModal";
 import DocsLink from "../../components/ui/DocsLink.svelte";
 import ExternalLinkButton from "../../components/ui/ExternalLinkButton.svelte";
 import { Logger } from "../../utils/logging";
-import { buildDiagnosticsLine } from "../../utils/diagnostics";
+import { buildDiagnosticsReport } from "../../utils/diagnostics";
+import { DiagnosticsModal } from "../../components/modal/DiagnosticsModal";
+import { collectDiagnostics } from "./collectDiagnostics";
 
 const pluginData = getData();
 const plugin = getPlugin();
@@ -19,18 +21,12 @@ const githubIssuesListUrl =
 	"https://github.com/s2b-dev/smart-second-brain/issues?q=is%3Aissue%20state%3Aopen%20label%3Abug";
 const githubIssuesNewUrl = "https://github.com/s2b-dev/smart-second-brain/issues/new/choose";
 
-async function handleCopyDiagnostics() {
-	const line = buildDiagnosticsLine({
-		pluginVersion: plugin.manifest.version,
-		appVersion: apiVersion,
-		platform: Platform,
-	});
+function handleCopyDiagnostics() {
 	try {
-		await navigator.clipboard.writeText(line);
-		new Notice(t("settings.troubleshooting.diagnostics_copied"));
+		new DiagnosticsModal(plugin.app, buildDiagnosticsReport(collectDiagnostics(plugin))).open();
 	} catch (error) {
-		Logger.error("[Troubleshooting] Failed to copy diagnostics:", error);
-		new Notice(t("settings.troubleshooting.diagnostics_copy_failed"));
+		Logger.error("[Troubleshooting] Failed to build diagnostics:", error);
+		new Notice(t("settings.troubleshooting.diagnostics_failed"));
 	}
 }
 
@@ -86,7 +82,7 @@ async function handleCleanupPluginData() {
   >
     <Button
       buttonText={t("settings.troubleshooting.copy_diagnostics_label")}
-      onClick={() => void handleCopyDiagnostics()}
+      onClick={handleCopyDiagnostics}
     />
   </SettingItem>
 </SettingGroup>

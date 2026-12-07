@@ -135,10 +135,9 @@
 		"verbose": "Developer Console logging",
 		"verbose_desc": "Enable verbose logging in the Developer Console.",
 		"copy_diagnostics": "Copy diagnostics",
-		"copy_diagnostics_desc": "Copy the plugin version, Obsidian version and platform as one line, ready to paste into a bug report.",
-		"copy_diagnostics_label": "Copy",
-		"diagnostics_copied": "Diagnostics copied to clipboard.",
-		"diagnostics_copy_failed": "Could not copy to the clipboard.",
+		"copy_diagnostics_desc": "Show a report of your setup and recent errors to paste into a bug report. No API keys, endpoints or note content.",
+		"copy_diagnostics_label": "Show diagnostics",
+		"diagnostics_failed": "Could not build the diagnostics report. See the console for details.",
 		"cleared": "Plugin data cleared.",
 		"cleared_partial": "Plugin data cleared, but the stored vectors for {indexes} could not be deleted. See the console for details.",
 		"clear_failed": "Failed to clean plugin data"

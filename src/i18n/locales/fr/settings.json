@@ -136,10 +136,9 @@
 		"verbose": "Journalisation dans la console développeur",
 		"verbose_desc": "Activer la journalisation détaillée dans la console développeur.",
 		"copy_diagnostics": "Copier les diagnostics",
-		"copy_diagnostics_desc": "Copie la version du plugin, la version d'Obsidian et la plateforme sur une seule ligne, prête à coller dans un rapport de bug.",
-		"copy_diagnostics_label": "Copier",
-		"diagnostics_copied": "Diagnostics copiés dans le presse-papiers.",
-		"diagnostics_copy_failed": "Impossible de copier dans le presse-papiers.",
+		"copy_diagnostics_desc": "Affiche un rapport sur votre configuration et les erreurs récentes, à coller dans un rapport de bug. Sans clés d’API, points de terminaison ni contenu de notes.",
+		"copy_diagnostics_label": "Afficher le diagnostic",
+		"diagnostics_failed": "Impossible de générer le rapport de diagnostic. Consultez la console pour plus de détails.",
 		"cleared": "Données du plugin supprimées.",
 		"cleared_partial": "Données du plugin supprimées, mais les vecteurs stockés pour {indexes} n’ont pas pu être supprimés. Consultez la console pour plus de détails.",
 		"clear_failed": "Échec du nettoyage des données du plugin"
