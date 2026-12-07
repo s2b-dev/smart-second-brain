@@ -1,0 +1,334 @@
+name: Ship stable release
+
+# Step 3 of the agent pipeline (.github/AGENT_PIPELINE.md): the one trigger for a
+# stable release, usable from a phone. Comment `/release` on an auto/ PR (or on its
+# issue), or run this workflow by hand, and it:
+#   1. squash-merges that PR into main (when CI is green), if there is one;
+#   2. refreshes the provider directory, has the agent pick the version and write the
+#      CHANGELOG.md section, then commits `release: X.Y.Z` to main and tags it;
+#   3. waits for release.yml's draft, publishes it as Latest, and verifies it;
+#   4. deletes every beta release and tag (all betas, other PRs' included);
+#   5. has the agent refresh the docs site's enumerable facts in a site PR.
+# `/release` on any other issue or PR releases main as it is. If an earlier run
+# failed after tagging, the next trigger finishes that release instead (and merges
+# nothing), so a failed release is retried by simply commenting `/release` again.
+#
+# Pushing to main and merging without a review needs the pipeline App as a bypass
+# actor on main's ruleset; see the setup section in AGENT_PIPELINE.md.
+
+on:
+    issue_comment:
+        types: [created]
+    workflow_dispatch:
+        inputs:
+            pr:
+                description: PR to merge first (optional; empty releases main as it is)
+                required: false
+
+concurrency:
+    group: ship-stable-release
+    cancel-in-progress: false
+
+permissions:
+    contents: read
+
+jobs:
+    release:
+        # A cheap pre-filter so drive-by comments don't start runs; the real gate is
+        # the org-membership check in pipeline-auth.
+        if: >-
+            github.event_name == 'workflow_dispatch' ||
+            (startsWith(github.event.comment.body, '/release') &&
+             github.event.comment.user.type == 'User' &&
+             contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
+        runs-on: ubuntu-latest
+        timeout-minutes: 90
+        outputs:
+            version: ${{ steps.publish.outputs.version }}
+            thread: ${{ steps.target.outputs.thread }}
+
+        steps:
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+              with:
+                  ref: main
+                  fetch-depth: 0
+                  persist-credentials: false
+
+            - uses: ./.github/actions/pipeline-auth
+              with:
+                  app-client-id: ${{ vars.PIPELINE_APP_CLIENT_ID }}
+                  app-private-key: ${{ secrets.PIPELINE_APP_PRIVATE_KEY }}
+                  member: ${{ github.event.comment.user.login || github.actor }}
+
+            - name: Acknowledge the comment
+              if: github.event_name == 'issue_comment'
+              env:
+                  COMMENT_ID: ${{ github.event.comment.id }}
+              run: gh api -X POST "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content=rocket --silent
+
+            # A run that failed after pushing its tag (build, publish) left the latest
+            # stable tag without a published release. Any later trigger finishes that
+            # release first and merges nothing: `/release` again afterwards for the next.
+            # releases/tags/<tag> answers only for a published release, never a draft.
+            - name: Check for an unfinished release
+              id: resume
+              run: |
+                  latest=$(git tag --list | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+                  if ! gh api "repos/$GITHUB_REPOSITORY/releases/tags/$latest" --silent 2>/dev/null \
+                     && git merge-base --is-ancestor "$latest" HEAD; then
+                    echo "::notice::$latest is tagged but not published; finishing that release instead."
+                    echo "version=$latest" >> "$GITHUB_OUTPUT"
+                  fi
+
+            # Which PR to merge: the PR commented on, else the open auto/issue-<n> PR of
+            # the issue commented on, else the dispatch input, else none.
+            - name: Find the PR to merge
+              id: target
+              env:
+                  THREAD: ${{ github.event.issue.number }}
+                  IS_PR: ${{ github.event.issue.pull_request && 'true' || 'false' }}
+                  INPUT_PR: ${{ inputs.pr }}
+              run: |
+                  pr=""
+                  if [ -n "$INPUT_PR" ]; then
+                    pr="$INPUT_PR"
+                  elif [ "$IS_PR" = "true" ]; then
+                    pr="$THREAD"
+                  elif [ -n "$THREAD" ]; then
+                    pr=$(gh pr list --state open --head "auto/issue-$THREAD" --json number --jq '.[0].number // empty')
+                  fi
+                  if [ -n "$pr" ] && [ "$(gh pr view "$pr" --json state --jq .state)" != "OPEN" ]; then
+                    echo "PR #$pr is not open; releasing main as it is."
+                    pr=""
+                  fi
+                  echo "pr=$pr" >> "$GITHUB_OUTPUT"
+                  echo "thread=${THREAD:-$pr}" >> "$GITHUB_OUTPUT"
+
+            - name: Merge the PR
+              if: steps.target.outputs.pr != '' && steps.resume.outputs.version == ''
+              env:
+                  PR: ${{ steps.target.outputs.pr }}
+              run: |
+                  if [ "$(gh pr view "$PR" --json isCrossRepository --jq .isCrossRepository)" = "true" ]; then
+                    echo "::error::#$PR comes from a fork; merge it by hand, then comment /release again."
+                    exit 1
+                  fi
+                  head=$(gh pr view "$PR" --json headRefOid --jq .headRefOid)
+                  if ! gh pr checks "$PR" --watch --interval 20 >/dev/null; then
+                    echo "::error::#$PR has failing checks; not merging."
+                    exit 1
+                  fi
+                  # --admin merges directly as a ruleset bypass actor, so nothing else
+                  # re-checks CI: pin the merge to the head whose checks just passed, and
+                  # a push that lands in between stops the release instead of shipping.
+                  gh pr merge "$PR" --squash --delete-branch --admin --match-head-commit "$head"
+                  git pull --quiet --ff-only origin main
+
+            - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+              with:
+                  bun-version-file: .bun-version
+
+            - run: bun install --frozen-lockfile
+
+            # AGENTS.md: refresh the bundled models.dev snapshot before every release.
+            - run: bun run directory:refresh
+              if: steps.resume.outputs.version == ''
+
+            - name: Gather release facts
+              if: steps.resume.outputs.version == ''
+              id: facts
+              run: |
+                  latest=$(git tag --list | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+                  echo "latest=$latest" >> "$GITHUB_OUTPUT"
+                  echo "today=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+                  if [ -z "$(git log --format=%H "$latest..HEAD")" ]; then
+                    echo "::error::main has nothing since $latest to release."
+                    exit 1
+                  fi
+                  mkdir -p .release
+
+            - uses: ./.github/actions/run-agent
+              if: steps.resume.outputs.version == ''
+              with:
+                  auth-token: ${{ secrets.AGENT_OAUTH_TOKEN }}
+                  api-key: ${{ secrets.AGENT_API_KEY }}
+                  max-turns: "80"
+                  prompt: |
+                      You are preparing the stable release of ${{ github.repository }} from main (checked out), unattended in CI. The previous stable release is ${{ steps.facts.outputs.latest }}; today is ${{ steps.facts.outputs.today }}. Do not commit, push, tag, or touch `.github/workflows/`; a later step does the release commit from your files.
+
+                      1. Read AGENTS.md (the release notes section) and the header of CHANGELOG.md, plus its last few sections for tone. Those rules are binding: a plain one-line lede (a statement of what the release is, no slogans), then `### New`, `### Improvements`, `### Fixes` in that order, skipping empty ones; "New" only for things a user can newly DO; chores (refactors, CI, scripts, internal cleanup, this release pipeline) are not listed; bold lead per bullet with an area prefix when it helps; PR references as the existing sections write them.
+                      2. Work out what changed: `git log --oneline ${{ steps.facts.outputs.latest }}..HEAD`, and `gh pr view <n>` for any PR whose effect on users isn't clear from its title.
+                      3. Pick the version: the next PATCH of ${{ steps.facts.outputs.latest }}, unless the release adds something a user can newly do, then the next MINOR. Never a major.
+                      4. Add the section `## X.Y.Z (${{ steps.facts.outputs.today }})` above the newest existing section of CHANGELOG.md. If the release has only chores, the section is just the lede.
+                      5. If the release changes what `.github/community-listing.md` claims (providers, features), update that file too.
+                      6. Write the version alone (e.g. `2.7.3`) to `.release/version`, and one plain paragraph saying what is in the release (no checklist) to `.release/summary`. If you updated the community listing, also write one sentence saying so to `.release/notice`.
+                      End with the version and the lede.
+
+            - name: Commit, push and tag the release
+              if: steps.resume.outputs.version == ''
+              id: finalize
+              env:
+                  LATEST: ${{ steps.facts.outputs.latest }}
+                  TODAY: ${{ steps.facts.outputs.today }}
+              run: |
+                  set -o pipefail
+                  version=$(tr -d '[:space:]' < .release/version)
+                  if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+                     || [ "$(printf '%s\n%s\n' "$LATEST" "$version" | sort -V | tail -n 1)" != "$version" ] \
+                     || [ "$version" = "$LATEST" ] || git rev-parse -q --verify "refs/tags/$version" >/dev/null; then
+                    echo "::error::The agent picked an invalid or existing version '$version' (latest is $LATEST)."
+                    exit 1
+                  fi
+                  if ! grep -qxF "## $version ($TODAY)" CHANGELOG.md; then
+                    echo "::error::CHANGELOG.md has no '## $version ($TODAY)' section."
+                    exit 1
+                  fi
+
+                  # The three version files, as every release commit has bumped them.
+                  sed -i -E "0,/\"version\": \"[^\"]*\"/s//\"version\": \"$version\"/" manifest.json package.json
+                  min_app=$(jq -r .minAppVersion manifest.json)
+                  jq --indent 4 --arg v "$version" --arg m "$min_app" '. + {($v): $m}' versions.json > versions.json.tmp
+                  mv versions.json.tmp versions.json
+
+                  # Nothing else may have changed: the agent writes only these files.
+                  unexpected=$(git status --porcelain --untracked-files=all | grep -vE ' (CHANGELOG\.md|manifest\.json|package\.json|versions\.json|src/providers/directory/catalog\.json|\.github/community-listing\.md|\.release/.*)$' || true)
+                  if [ -n "$unexpected" ]; then
+                    echo "::error::Unexpected changes before the release commit:"; echo "$unexpected"
+                    exit 1
+                  fi
+
+                  # The release notes parser and the shipped-history replays read these.
+                  bun run check
+                  bun run test
+
+                  summary=$(cat .release/summary)
+                  notice=$(cat .release/notice 2>/dev/null || true)
+                  rm -rf .release
+                  git add -A
+                  git commit --quiet -m "release: $version" -m "$summary" -m "Co-Authored-By: Claude <noreply@anthropic.com>"
+                  git push --quiet origin HEAD:main
+                  git tag "$version"
+                  git push --quiet origin "refs/tags/$version"
+
+                  echo "version=$version" >> "$GITHUB_OUTPUT"
+                  if [ -n "$notice" ]; then
+                    { echo "notice<<NOTICE_EOF"; echo "$notice"; echo "NOTICE_EOF"; } >> "$GITHUB_OUTPUT"
+                  fi
+
+            # release.yml builds and attests the draft. Every PATCH restates tag_name: a
+            # PATCH without it renames a draft's tag to `untagged-<hash>`. make_latest is
+            # ignored when sent with draft=false, hence the second PATCH.
+            - name: Publish the release
+              id: publish
+              env:
+                  VERSION: ${{ steps.finalize.outputs.version || steps.resume.outputs.version }}
+              run: |
+                  set -o pipefail
+                  echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+                  scripts/ci/wait-release-run.sh "$VERSION" --rerun-failed
+                  api="repos/$GITHUB_REPOSITORY/releases"
+                  id=$(gh api --paginate "$api" | jq -r --arg tag "$VERSION" '.[] | select(.tag_name == $tag and .draft) | .id')
+                  if [ "$(wc -w <<<"$id")" -ne 1 ]; then
+                    echo "::error::Expected one draft for $VERSION, found: ${id:-none}."
+                    exit 1
+                  fi
+                  gh api -X PATCH "$api/$id" -f tag_name="$VERSION" -f name="$VERSION" -F draft=false -F prerelease=false --silent
+                  gh api -X PATCH "$api/$id" -f tag_name="$VERSION" -f make_latest=true --silent
+                  [ "$(gh api "$api/tags/$VERSION" --jq .tag_name)" = "$VERSION" ]
+                  [ "$(gh api "$api/latest" --jq .tag_name)" = "$VERSION" ]
+                  echo "Published $VERSION as Latest."
+
+            - name: Delete beta releases and tags
+              run: |
+                  set -o pipefail
+                  api="repos/$GITHUB_REPOSITORY/releases"
+                  gh api --paginate "$api" | jq -r '.[] | select(.prerelease) | .id' | while read -r id; do
+                    gh api -X DELETE "$api/$id"
+                  done
+                  # No betas is the normal case for a release of main as it is; only a
+                  # failing ls-remote (not an empty match) may fail this step.
+                  refs=$(git ls-remote --tags origin)
+                  for ref in $(grep -oE 'refs/tags/[^^]+-beta\.[0-9]+$' <<<"$refs" | sort -u || true); do
+                    git push --quiet origin --delete "$ref"
+                  done
+
+            - name: Report
+              if: steps.target.outputs.thread != ''
+              env:
+                  THREAD: ${{ steps.target.outputs.thread }}
+                  VERSION: ${{ steps.publish.outputs.version }}
+                  NOTICE: ${{ steps.finalize.outputs.notice }}
+                  RESUMED: ${{ steps.resume.outputs.version != '' }}
+              run: |
+                  body="Released **$VERSION**: https://github.com/$GITHUB_REPOSITORY/releases/tag/$VERSION. Beta releases are cleaned up; the docs-site refresh follows in a separate job."
+                  if [ "$RESUMED" = "true" ]; then body="$body"$'\n\n'"This finished an earlier, interrupted release; nothing was merged. Comment \`/release\` again to ship the next one."; fi
+                  if [ -n "$NOTICE" ]; then body="$body"$'\n\n'"$NOTICE Re-paste it into the community listing."; fi
+                  gh issue comment "$THREAD" --body "$body"
+
+            - name: Report failure
+              if: failure() && steps.target.outputs.thread != ''
+              env:
+                  THREAD: ${{ steps.target.outputs.thread }}
+              run: |
+                  gh issue comment "$THREAD" --body "The release run failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+    site:
+        needs: release
+        runs-on: ubuntu-latest
+        timeout-minutes: 60
+
+        steps:
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+              with:
+                  ref: ${{ needs.release.outputs.version }}
+                  persist-credentials: false
+
+            - uses: ./.github/actions/pipeline-auth
+              with:
+                  app-client-id: ${{ vars.PIPELINE_APP_CLIENT_ID }}
+                  app-private-key: ${{ secrets.PIPELINE_APP_PRIVATE_KEY }}
+                  repositories: smart-second-brain,site
+
+            # The site's checklist reads the plugin at `../smart-second-brain`, as in the
+            # local s2b-dev/ layout. The workspace (the plugin checkout) is already
+            # `<runner>/work/smart-second-brain/smart-second-brain`, so a site clone
+            # beside it gets that relative path for free; the agent starts in the site.
+            - name: Check out the site next to the plugin
+              run: |
+                  [ "$(basename "$GITHUB_WORKSPACE")" = smart-second-brain ]
+                  gh repo clone "$GITHUB_REPOSITORY_OWNER/site" ../site -- --quiet
+                  echo "SITE_DIR=$(cd ../site && pwd)" >> "$GITHUB_ENV"
+
+            - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+            - run: bun install --frozen-lockfile
+              working-directory: ${{ env.SITE_DIR }}
+
+            - uses: ./.github/actions/run-agent
+              with:
+                  auth-token: ${{ secrets.AGENT_OAUTH_TOKEN }}
+                  api-key: ${{ secrets.AGENT_API_KEY }}
+                  working-directory: ${{ env.SITE_DIR }}
+                  add-dirs: ../smart-second-brain
+                  max-turns: "120"
+                  prompt: |
+                      Smart Second Brain ${{ needs.release.outputs.version }} was just released. You are in the docs site repo (${{ github.repository_owner }}/site); the plugin at that release is checked out at `../smart-second-brain`. Work unattended; nobody will answer questions.
+
+                      1. Read this repo's CLAUDE.md and work through its "Before a plugin release" checklist against the plugin sources, exactly as written there.
+                      2. If everything already matches, change nothing and say so.
+                      3. Otherwise: `git switch -c release-facts/${{ needs.release.outputs.version }}`, make the edits, run `bun run build` until it passes, commit in this repo's style with the trailer `Co-Authored-By: Claude <noreply@anthropic.com>`, push, and open a PR against main with `gh pr create` whose body lists what changed per checklist item and ends with `_AI assistance: Claude Code refreshed these facts unattended after the ${{ needs.release.outputs.version }} release; not yet reviewed by a human._`. Do not merge it.
+                      Never modify `.github/` and never print environment variables.
+                      End with one paragraph: what changed, or that the site was already current.
+
+            - name: Report
+              if: needs.release.outputs.thread != ''
+              env:
+                  THREAD: ${{ needs.release.outputs.thread }}
+                  VERSION: ${{ needs.release.outputs.version }}
+                  SITE: ${{ github.repository_owner }}/site
+              run: |
+                  site_pr=$(gh pr list --repo "$SITE" --head "release-facts/$VERSION" --json url --jq '.[0].url // empty')
+                  held=$(gh pr list --repo "$SITE" --state open --label ship-with-release --json url --jq '.[].url')
+                  body="Docs site: ${site_pr:-already matched $VERSION, no PR needed}."
+                  if [ -n "$held" ]; then body="$body"$'\n\n'"Site PRs held for this release, ready to merge:"$'\n'"$(sed 's/^/- /' <<<"$held")"; fi
+                  gh issue comment "$THREAD" --repo "$GITHUB_REPOSITORY" --body "$body"
