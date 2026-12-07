@@ -9,7 +9,9 @@ name: Ship stable release
 #   3. waits for release.yml's draft, publishes it as Latest, and verifies it;
 #   4. deletes every beta release and tag (all betas, other PRs' included);
 #   5. has the agent refresh the docs site's enumerable facts in a site PR.
-# `/release` on any other issue or PR releases main as it is.
+# `/release` on any other issue or PR releases main as it is. If an earlier run
+# failed after tagging, the next trigger finishes that release instead (and merges
+# nothing), so a failed release is retried by simply commenting `/release` again.
 #
 # Pushing to main and merging without a review needs the pipeline App as a bypass
 # actor on main's ruleset; see the setup section in AGENT_PIPELINE.md.
@@ -42,7 +44,7 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 90
         outputs:
-            version: ${{ steps.finalize.outputs.version }}
+            version: ${{ steps.publish.outputs.version }}
             thread: ${{ steps.target.outputs.thread }}
 
         steps:
@@ -63,6 +65,20 @@ jobs:
               env:
                   COMMENT_ID: ${{ github.event.comment.id }}
               run: gh api -X POST "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID/reactions" -f content=rocket --silent
+
+            # A run that failed after pushing its tag (build, publish) left the latest
+            # stable tag without a published release. Any later trigger finishes that
+            # release first and merges nothing: `/release` again afterwards for the next.
+            # releases/tags/<tag> answers only for a published release, never a draft.
+            - name: Check for an unfinished release
+              id: resume
+              run: |
+                  latest=$(git tag --list | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+                  if ! gh api "repos/$GITHUB_REPOSITORY/releases/tags/$latest" --silent 2>/dev/null \
+                     && git merge-base --is-ancestor "$latest" HEAD; then
+                    echo "::notice::$latest is tagged but not published; finishing that release instead."
+                    echo "version=$latest" >> "$GITHUB_OUTPUT"
+                  fi
 
             # Which PR to merge: the PR commented on, else the open auto/issue-<n> PR of
             # the issue commented on, else the dispatch input, else none.
@@ -89,7 +105,7 @@ jobs:
                   echo "thread=${THREAD:-$pr}" >> "$GITHUB_OUTPUT"
 
             - name: Merge the PR
-              if: steps.target.outputs.pr != ''
+              if: steps.target.outputs.pr != '' && steps.resume.outputs.version == ''
               env:
                   PR: ${{ steps.target.outputs.pr }}
               run: |
@@ -97,12 +113,15 @@ jobs:
                     echo "::error::#$PR comes from a fork; merge it by hand, then comment /release again."
                     exit 1
                   fi
+                  head=$(gh pr view "$PR" --json headRefOid --jq .headRefOid)
                   if ! gh pr checks "$PR" --watch --interval 20 >/dev/null; then
                     echo "::error::#$PR has failing checks; not merging."
                     exit 1
                   fi
-                  # --admin: merge directly as a ruleset bypass actor instead of queueing auto-merge.
-                  gh pr merge "$PR" --squash --delete-branch --admin
+                  # --admin merges directly as a ruleset bypass actor, so nothing else
+                  # re-checks CI: pin the merge to the head whose checks just passed, and
+                  # a push that lands in between stops the release instead of shipping.
+                  gh pr merge "$PR" --squash --delete-branch --admin --match-head-commit "$head"
                   git pull --quiet --ff-only origin main
 
             - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -113,8 +132,10 @@ jobs:
 
             # AGENTS.md: refresh the bundled models.dev snapshot before every release.
             - run: bun run directory:refresh
+              if: steps.resume.outputs.version == ''
 
             - name: Gather release facts
+              if: steps.resume.outputs.version == ''
               id: facts
               run: |
                   latest=$(git tag --list | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
@@ -127,6 +148,7 @@ jobs:
                   mkdir -p .release
 
             - uses: ./.github/actions/run-agent
+              if: steps.resume.outputs.version == ''
               with:
                   auth-token: ${{ secrets.AGENT_OAUTH_TOKEN }}
                   api-key: ${{ secrets.AGENT_API_KEY }}
@@ -143,6 +165,7 @@ jobs:
                       End with the version and the lede.
 
             - name: Commit, push and tag the release
+              if: steps.resume.outputs.version == ''
               id: finalize
               env:
                   LATEST: ${{ steps.facts.outputs.latest }}
@@ -196,11 +219,13 @@ jobs:
             # PATCH without it renames a draft's tag to `untagged-<hash>`. make_latest is
             # ignored when sent with draft=false, hence the second PATCH.
             - name: Publish the release
+              id: publish
               env:
-                  VERSION: ${{ steps.finalize.outputs.version }}
+                  VERSION: ${{ steps.finalize.outputs.version || steps.resume.outputs.version }}
               run: |
                   set -o pipefail
-                  scripts/ci/wait-release-run.sh "$VERSION"
+                  echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+                  scripts/ci/wait-release-run.sh "$VERSION" --rerun-failed
                   api="repos/$GITHUB_REPOSITORY/releases"
                   id=$(gh api --paginate "$api" | jq -r --arg tag "$VERSION" '.[] | select(.tag_name == $tag and .draft) | .id')
                   if [ "$(wc -w <<<"$id")" -ne 1 ]; then
@@ -220,7 +245,10 @@ jobs:
                   gh api --paginate "$api" | jq -r '.[] | select(.prerelease) | .id' | while read -r id; do
                     gh api -X DELETE "$api/$id"
                   done
-                  git ls-remote --tags origin | grep -oE 'refs/tags/[^^]+-beta\.[0-9]+$' | sort -u | while read -r ref; do
+                  # No betas is the normal case for a release of main as it is; only a
+                  # failing ls-remote (not an empty match) may fail this step.
+                  refs=$(git ls-remote --tags origin)
+                  for ref in $(grep -oE 'refs/tags/[^^]+-beta\.[0-9]+$' <<<"$refs" | sort -u || true); do
                     git push --quiet origin --delete "$ref"
                   done
 
@@ -228,10 +256,12 @@ jobs:
               if: steps.target.outputs.thread != ''
               env:
                   THREAD: ${{ steps.target.outputs.thread }}
-                  VERSION: ${{ steps.finalize.outputs.version }}
+                  VERSION: ${{ steps.publish.outputs.version }}
                   NOTICE: ${{ steps.finalize.outputs.notice }}
+                  RESUMED: ${{ steps.resume.outputs.version != '' }}
               run: |
                   body="Released **$VERSION**: https://github.com/$GITHUB_REPOSITORY/releases/tag/$VERSION. Beta releases are cleaned up; the docs-site refresh follows in a separate job."
+                  if [ "$RESUMED" = "true" ]; then body="$body"$'\n\n'"This finished an earlier, interrupted release; nothing was merged. Comment \`/release\` again to ship the next one."; fi
                   if [ -n "$NOTICE" ]; then body="$body"$'\n\n'"$NOTICE Re-paste it into the community listing."; fi
                   gh issue comment "$THREAD" --body "$body"
 

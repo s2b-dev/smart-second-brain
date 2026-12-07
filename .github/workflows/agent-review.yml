@@ -144,11 +144,18 @@ jobs:
                   HEAD: ${{ steps.pr.outputs.head }}
                   ISSUE: ${{ steps.pr.outputs.issue }}
               run: |
-                  version=$(scripts/ci/cut-beta.sh "$PR" "$HEAD")
-                  if [ -z "$version" ]; then
-                    echo "This head already has a beta; nothing to announce."; exit 0
+                  read -r version state < <(scripts/ci/cut-beta.sh "$PR" "$HEAD")
+                  if [ "$state" = "existing" ]; then
+                    # releases/tags/<tag> answers only once the beta is published, which
+                    # is also when it was announced. Otherwise an earlier round's build
+                    # failed or is still running: finish it, then announce.
+                    if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$version" --silent 2>/dev/null; then
+                      echo "This head's beta $version is already out; nothing to announce."; exit 0
+                    fi
+                    scripts/ci/wait-release-run.sh "$version" --rerun-failed
+                  else
+                    scripts/ci/wait-release-run.sh "$version"
                   fi
-                  scripts/ci/wait-release-run.sh "$version"
                   body=$(cat <<MSG
                   Beta **$version** is out with this change: https://github.com/$GITHUB_REPOSITORY/releases/tag/$version
 

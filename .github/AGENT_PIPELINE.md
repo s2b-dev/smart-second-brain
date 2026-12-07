@@ -28,7 +28,8 @@ comment `/release`            ship.yml              merges the PR, writes the CH
 3. **Test** the beta through BRAT, as the announcement describes.
 4. **Ship:** comment `/release` on the PR or on its issue. You get a 🚀 reaction when the
    run starts, then a comment with the release link, then one with the docs-site PR. A
-   failed run comments its log link. `/release` anywhere else (or Actions → "Ship stable
+   failed run comments its log link; commenting `/release` again retries it (a release
+   that failed after tagging is finished first, without merging anything new). `/release` anywhere else (or Actions → "Ship stable
    release" → Run workflow) releases main as it is.
 
 Things to know:
@@ -69,7 +70,7 @@ agents, change that action's install and run steps; keep its inputs.
 1. **Create a GitHub App** in the s2b-dev org (Settings → Developer settings → GitHub
    Apps → New), e.g. `s2b-pipeline`. No webhook. Permissions:
    - Repository: Contents **read & write**, Pull requests **read & write**, Issues
-     **read & write**, Actions **read**, Checks **read**, Commit statuses **read**
+     **read & write**, Actions **read & write** (re-runs a failed release build), Checks **read**, Commit statuses **read**
      (Metadata read is implied).
    - Organization: Members **read**.
 
