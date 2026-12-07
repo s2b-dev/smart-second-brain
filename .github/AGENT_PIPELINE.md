@@ -63,6 +63,10 @@ Only `.github/actions/run-agent/action.yml` knows which agent runs (today Claude
 pinned by version). The label, secrets and workflow names are agent-neutral. To switch
 agents, change that action's install and run steps; keep its inputs.
 
+Every prompt has the agent read `AGENTS.md` and then `.github/agents-ci.md`, which
+overrides the parts that can't work on a runner (agent slots, the live vault, integration
+tests, polling the review bot) and says what the workflows already do for it.
+
 ## Security model
 
 - **Triggers:** the label, `/release`, a PR comment or review that starts a round, and

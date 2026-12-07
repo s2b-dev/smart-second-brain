@@ -122,7 +122,9 @@ Issues labelled `auto-implement` by an org member are implemented by a coding ag
 CI, reviewed to bot-clean, published as a beta, and shipped by a `/release` comment.
 How it works, its security model and its one-time setup are in
 [.github/AGENT_PIPELINE.md](.github/AGENT_PIPELINE.md). If you are that agent: the
-workflow prompt tells you your task; this file's rules still apply in full.
+workflow prompt tells you your task, and [.github/agents-ci.md](.github/agents-ci.md) lists
+what in this file doesn't apply on a runner (slots, live vault, integration tests, the
+review polling). Keep that file in step when you change those sections here.
 
 ## Architecture
 
