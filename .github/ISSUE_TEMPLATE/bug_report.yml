@@ -20,44 +20,12 @@ body:
     validations:
       required: true
   - type: textarea
-    id: console
+    id: diagnostics
     attributes:
-      label: Console output
+      label: Diagnostics
       description: |
-        In **Settings → Smart Second Brain → Troubleshooting**, enable *Developer Console logging*. Then open the developer console (`Cmd+Opt+I` on macOS, `Ctrl+Shift+I` on Windows/Linux; on mobile see the [troubleshooting guide](https://smartsecondbrain.dev/help/troubleshooting/)), reproduce the problem, and paste anything red or anything prefixed with `[S2B]`.
-      render: text
-  - type: input
-    id: plugin-version
-    attributes:
-      label: Plugin version
-      description: Settings → Community plugins → Installed plugins → Smart Second Brain.
-      placeholder: "2.0.2"
-    validations:
-      required: true
-  - type: dropdown
-    id: platform
-    attributes:
-      label: Platform
-      multiple: true
-      options:
-        - macOS
-        - Windows
-        - Linux
-        - iOS / iPadOS
-        - Android
-    validations:
-      required: true
-  - type: input
-    id: provider
-    attributes:
-      label: Provider and model (if relevant)
-      description: Which chat / embedding provider and model were configured when this happened? Never paste API keys.
-      placeholder: "Ollama, qwen3:8b chat + nomic-embed-text; or OpenRouter, anthropic/claude-sonnet-5"
-  - type: textarea
-    id: debug-info
-    attributes:
-      label: Obsidian debug info
-      description: Command palette → *Show debug info* → *Copy to clipboard*. Includes Obsidian version, installer version, and the other plugins you have enabled.
-      render: text
+        In **Settings → Smart Second Brain → Troubleshooting**, click **Copy diagnostics**, check the preview for anything you'd rather not share, and paste it here. It covers your versions, platform, other plugins, provider setup, and the plugin's recent warnings and errors. It never includes API keys or note content.
+
+        If the plugin doesn't load at all, paste Obsidian's own info instead: Command palette → *Show debug info* → *Copy to clipboard*.
     validations:
       required: true

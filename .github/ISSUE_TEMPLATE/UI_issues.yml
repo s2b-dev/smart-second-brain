@@ -22,23 +22,11 @@ body:
       placeholder: "Minimal 7.x; happens with default theme too"
     validations:
       required: true
-  - type: dropdown
-    id: platform
+  - type: textarea
+    id: diagnostics
     attributes:
-      label: Platform
-      multiple: true
-      options:
-        - macOS
-        - Windows
-        - Linux
-        - iOS / iPadOS
-        - Android
-    validations:
-      required: true
-  - type: input
-    id: plugin-version
-    attributes:
-      label: Plugin version
-      placeholder: "2.0.2"
+      label: Diagnostics
+      description: |
+        In **Settings → Smart Second Brain → Troubleshooting**, click **Copy diagnostics** and paste it here. It includes your versions, platform, theme, and other plugins.
     validations:
       required: true
