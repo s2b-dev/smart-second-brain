@@ -332,3 +332,22 @@ jobs:
                   body="Docs site: ${site_pr:-already matched $VERSION, no PR needed}."
                   if [ -n "$held" ]; then body="$body"$'\n\n'"Site PRs held for this release, ready to merge:"$'\n'"$(sed 's/^/- /' <<<"$held")"; fi
                   gh issue comment "$THREAD" --repo "$GITHUB_REPOSITORY" --body "$body"
+
+    # Reporters see betas announced on their issue and may try `/release` themselves.
+    # The release job ignores them (no run starts); answer instead of staying silent.
+    not-a-maintainer:
+        if: >-
+            github.event_name == 'issue_comment' &&
+            startsWith(github.event.comment.body, '/release') &&
+            github.event.comment.user.type == 'User' &&
+            !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+        runs-on: ubuntu-latest
+        permissions:
+            issues: write
+            pull-requests: write
+        steps:
+            - env:
+                  GH_TOKEN: ${{ github.token }}
+                  THREAD: ${{ github.event.issue.number }}
+              run: |
+                  gh issue comment "$THREAD" -R "$GITHUB_REPOSITORY" --body "Thanks! \`/release\` is for maintainers. If the beta works for you, saying so here is exactly what helps; a maintainer ships it once it's confirmed."

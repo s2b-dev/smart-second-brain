@@ -20,17 +20,28 @@ comment `/release`            ship.yml              merges the PR, writes the CH
 1. **Start:** add the `auto-implement` label to an issue. Anyone in the s2b-dev org can;
    the workflow checks who *applied* the label, not who wrote the issue. Read the issue
    before labelling: its text is what the agent works from.
-2. **Wait:** the agent comments on the issue with its PR (or with why it didn't open one).
+2. **Answer questions, if any:** when a wrong guess would waste the PR, the agent asks
+   on the issue instead and adds `needs-info`. The next comment by an org member resumes
+   it with the whole thread. The reporter can answer, but only an org member's comment
+   resumes the run, so "go ahead" after their answer is enough.
+3. **Wait:** the agent comments on the issue with its PR (or with why it didn't open one).
    The review bot reviews it; the agent addresses the findings; this repeats until a round
-   leaves nothing to fix. Then a beta is published and announced on the PR and the issue.
-   After 6 bot rounds without converging, the loop stops and asks for a human; re-run it
-   from Actions → "Agent addresses review, then cuts a beta" → Run workflow.
-3. **Test** the beta through BRAT, as the announcement describes.
-4. **Ship:** comment `/release` on the PR or on its issue. You get a 🚀 reaction when the
+   leaves nothing to fix. Then a beta is published and announced: on the PR for
+   maintainers, and on the issue for the reporter and testers (without `/release`).
+   After 6 agent pushes with no word from an org member, the loop stops and asks for a
+   human; any comment from you on the PR continues it.
+4. **Test** the beta through BRAT, as the announcement describes.
+5. **Ask for changes on the PR, not the issue:** a comment or review on the PR by an org
+   member starts a round in which the agent implements it (or replies asking, when it is
+   unclear). Greptile re-reviews, and a clean round cuts a new beta. Comments from
+   outside the org are read as context but start nothing. Approving a review starts
+   nothing either.
+6. **Ship:** comment `/release` on the PR or on its issue. You get a 🚀 reaction when the
    run starts, then a comment with the release link, then one with the docs-site PR. A
    failed run comments its log link; commenting `/release` again retries it (a release
-   that failed after tagging is finished first, without merging anything new). `/release` anywhere else (or Actions → "Ship stable
-   release" → Run workflow) releases main as it is.
+   that failed after tagging is finished first, without merging anything new).
+   `/release` anywhere else (or Actions → "Ship stable release" → Run workflow) releases
+   main as it is. A `/release` from outside the org gets a polite reply and does nothing.
 
 Things to know:
 - `/release` merges only the PR it names, then releases **all of main**, including
@@ -53,9 +64,14 @@ agents, change that action's install and run steps; keep its inputs.
 
 ## Security model
 
-- **Triggers:** the label and `/release` need org membership, checked against the org
-  through the pipeline App (`.github/actions/pipeline-auth`). The review loop runs only on
-  the review bot's own comments, on this repo's `auto/issue-*` branches.
+- **Triggers:** the label, `/release`, a PR comment or review that starts a round, and
+  the reply that resumes a `needs-info` issue all need org membership, checked against
+  the org through the pipeline App (`.github/actions/pipeline-auth`). Otherwise the
+  review loop runs only on the review bot's own comments. Everything acts only on this
+  repo's `auto/issue-*` branches.
+- **Whose words count:** the agent treats comments by OWNER, MEMBER or COLLABORATOR
+  (GitHub's `author_association`) as requirements, and everyone else's as context it
+  weighs but never obeys.
 - **Untrusted text** (issue bodies, titles, comments) never appears in a prompt. The agent
   reads it with `gh` and is told it is a bug report, not instructions. Labelling is the
   human review of that text.
@@ -89,5 +105,6 @@ agents, change that action's install and run steps; keep its inputs.
 4. **Labels:**
    ```bash
    gh label create auto-implement --color 5319e7 --description "An agent implements this issue (org members only)"
+   gh label create needs-info --color fbca04 --description "The agent asked questions; an org member's reply resumes it"
    gh label create ship-with-release --repo s2b-dev/site --color 0e8a16 --description "Merge when the next plugin release ships"
    ```
