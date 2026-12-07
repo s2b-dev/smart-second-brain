@@ -134,6 +134,11 @@
 		},
 		"verbose": "Protokollierung in der Entwicklerkonsole",
 		"verbose_desc": "Ausführliche Protokollierung in der Entwicklerkonsole aktivieren.",
+		"copy_diagnostics": "Diagnosedaten kopieren",
+		"copy_diagnostics_desc": "Kopiert Plugin-Version, Obsidian-Version und Plattform als eine Zeile, bereit zum Einfügen in einen Fehlerbericht.",
+		"copy_diagnostics_label": "Kopieren",
+		"diagnostics_copied": "Diagnosedaten in die Zwischenablage kopiert.",
+		"diagnostics_copy_failed": "Kopieren in die Zwischenablage fehlgeschlagen.",
 		"cleared": "Plugin-Daten bereinigt.",
 		"cleared_partial": "Plugin-Daten bereinigt, aber die gespeicherten Vektoren für {indexes} konnten nicht gelöscht werden. Details findest du in der Konsole.",
 		"clear_failed": "Plugin-Daten konnten nicht bereinigt werden"

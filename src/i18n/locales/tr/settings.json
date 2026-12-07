@@ -134,6 +134,11 @@
 		},
 		"verbose": "Geliştirici konsolu günlüğü",
 		"verbose_desc": "Geliştirici konsolunda ayrıntılı günlüğü etkinleştir.",
+		"copy_diagnostics": "Tanılama bilgisini kopyala",
+		"copy_diagnostics_desc": "Eklenti sürümünü, Obsidian sürümünü ve platformu hata raporuna yapıştırmaya hazır tek bir satır olarak kopyalar.",
+		"copy_diagnostics_label": "Kopyala",
+		"diagnostics_copied": "Tanılama bilgisi panoya kopyalandı.",
+		"diagnostics_copy_failed": "Panoya kopyalanamadı.",
 		"cleared": "Eklenti verileri temizlendi.",
 		"cleared_partial": "Eklenti verileri temizlendi, ancak {indexes} için depolanan vektörler silinemedi. Ayrıntılar için konsola bakın.",
 		"clear_failed": "Eklenti verileri temizlenemedi"

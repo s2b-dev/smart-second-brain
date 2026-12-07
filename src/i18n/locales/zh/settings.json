@@ -133,6 +133,11 @@
 		},
 		"verbose": "开发者控制台日志",
 		"verbose_desc": "在开发者控制台中启用详细日志。",
+		"copy_diagnostics": "复制诊断信息",
+		"copy_diagnostics_desc": "将插件版本、Obsidian 版本和平台复制为一行，便于粘贴到错误报告中。",
+		"copy_diagnostics_label": "复制",
+		"diagnostics_copied": "诊断信息已复制到剪贴板。",
+		"diagnostics_copy_failed": "无法复制到剪贴板。",
 		"cleared": "插件数据已清理。",
 		"cleared_partial": "插件数据已清理，但无法删除 {indexes} 的已存储向量。详情请查看控制台。",
 		"clear_failed": "清理插件数据失败"

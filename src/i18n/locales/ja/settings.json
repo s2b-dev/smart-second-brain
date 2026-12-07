@@ -133,6 +133,11 @@
 		},
 		"verbose": "開発者コンソールへのログ出力",
 		"verbose_desc": "開発者コンソールで詳細なログを有効にします。",
+		"copy_diagnostics": "診断情報をコピー",
+		"copy_diagnostics_desc": "プラグインのバージョン、Obsidian のバージョン、プラットフォームを 1 行でコピーします。バグ報告にそのまま貼り付けられます。",
+		"copy_diagnostics_label": "コピー",
+		"diagnostics_copied": "診断情報をクリップボードにコピーしました。",
+		"diagnostics_copy_failed": "クリップボードにコピーできませんでした。",
 		"cleared": "プラグインのデータを消去しました。",
 		"cleared_partial": "プラグインのデータを消去しましたが、{indexes} の保存済みベクトルを削除できませんでした。詳細はコンソールを確認してください。",
 		"clear_failed": "プラグインのデータを消去できませんでした"

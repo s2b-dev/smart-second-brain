@@ -1,5 +1,5 @@
 <script lang="ts">
-import { Notice } from "obsidian";
+import { Notice, Platform, apiVersion } from "obsidian";
 import { t } from "../../i18n";
 import SettingGroup from "../../components/settings/SettingGroup.svelte";
 import SettingItem from "../../components/settings/SettingItem.svelte";
@@ -11,12 +11,28 @@ import { ConfirmModal } from "../../components/modal/ConfirmModal";
 import DocsLink from "../../components/ui/DocsLink.svelte";
 import ExternalLinkButton from "../../components/ui/ExternalLinkButton.svelte";
 import { Logger } from "../../utils/logging";
+import { buildDiagnosticsLine } from "../../utils/diagnostics";
 
 const pluginData = getData();
 const plugin = getPlugin();
 const githubIssuesListUrl =
 	"https://github.com/s2b-dev/smart-second-brain/issues?q=is%3Aissue%20state%3Aopen%20label%3Abug";
 const githubIssuesNewUrl = "https://github.com/s2b-dev/smart-second-brain/issues/new/choose";
+
+async function handleCopyDiagnostics() {
+	const line = buildDiagnosticsLine({
+		pluginVersion: plugin.manifest.version,
+		appVersion: apiVersion,
+		platform: Platform,
+	});
+	try {
+		await navigator.clipboard.writeText(line);
+		new Notice(t("settings.troubleshooting.diagnostics_copied"));
+	} catch (error) {
+		Logger.error("[Troubleshooting] Failed to copy diagnostics:", error);
+		new Notice(t("settings.troubleshooting.diagnostics_copy_failed"));
+	}
+}
 
 async function handleCleanupPluginData() {
 	const modal = new ConfirmModal(
@@ -61,6 +77,16 @@ async function handleCleanupPluginData() {
     <Toggle
       checked={pluginData.isVerbose}
       onchange={(checked) => (pluginData.isVerbose = checked)}
+    />
+  </SettingItem>
+
+  <SettingItem
+    name={t("settings.troubleshooting.copy_diagnostics")}
+    desc={t("settings.troubleshooting.copy_diagnostics_desc")}
+  >
+    <Button
+      buttonText={t("settings.troubleshooting.copy_diagnostics_label")}
+      onClick={() => void handleCopyDiagnostics()}
     />
   </SettingItem>
 </SettingGroup>

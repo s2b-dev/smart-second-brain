@@ -135,6 +135,11 @@
 		},
 		"verbose": "Registro no Console do desenvolvedor",
 		"verbose_desc": "Ativar o registro detalhado no Console do desenvolvedor.",
+		"copy_diagnostics": "Copiar diagnóstico",
+		"copy_diagnostics_desc": "Copia a versão do plugin, a versão do Obsidian e a plataforma em uma única linha, pronta para colar em um relatório de bug.",
+		"copy_diagnostics_label": "Copiar",
+		"diagnostics_copied": "Diagnóstico copiado para a área de transferência.",
+		"diagnostics_copy_failed": "Não foi possível copiar para a área de transferência.",
 		"cleared": "Dados do plugin limpos.",
 		"cleared_partial": "Dados do plugin limpos, mas os vetores armazenados de {indexes} não puderam ser excluídos. Veja o console para mais detalhes.",
 		"clear_failed": "Falha ao limpar os dados do plugin"
