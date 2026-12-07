@@ -167,20 +167,28 @@ jobs:
                       3. Read the maintainers' comments and reviews (`gh pr view ${{ steps.pr.outputs.number }} --comments`, `gh api repos/${{ github.repository }}/pulls/${{ steps.pr.outputs.number }}/reviews`, and the inline comments above). A request is open unless a later commit did it or a reply already answered it. Implement each open request. If one is unclear, or conflicts with AGENTS.md or with another request, do not guess: reply to it (in its thread, or with `gh pr comment`) with your specific question or the conflict, and leave that request undone this round.
                       4. For every open finding: fix it if it is right. If it is wrong, reply in its thread with a short, specific justification (`gh api -X POST repos/${{ github.repository }}/pulls/${{ steps.pr.outputs.number }}/comments/<comment-id>/replies -f body=...`; for a finding that lives only in the summary, use `gh pr comment`). Do not reply to findings you fixed; the bot re-reviews the new commit.
                       5. If you changed code: follow AGENTS.md's shipped-history rules (beta tags count as shipped, and this PR may already have a beta), run `bun run format`, `bun run lint`, `bun run check`, `bun run test`, `bun run build` until all pass, commit in this repo's style with the trailer `Co-Authored-By: Claude <noreply@anthropic.com>`, and `git push`.
-                      6. If nothing was open and CI is green, change nothing and push nothing; that is how this workflow knows the PR is clean.
+                      6. If a maintainer request is still undone at the end of this round because you are waiting for an answer (asked now or in an earlier round, with no reply since), write its URL, one per line, to `${{ runner.temp }}/waiting-on-maintainers`. That file stops this round from counting as clean, so no beta goes out while a request is open.
+                      7. If nothing was open and CI is green, change nothing and push nothing; that is how this workflow knows the PR is clean.
                       End with one paragraph: what you fixed or implemented, what you answered or asked, or that the PR was already clean.
 
-            # Clean = the agent pushed nothing this round and every check is green.
+            # Clean = the agent pushed nothing this round, is not waiting on a maintainer's
+            # answer, and every check is green.
             - name: Check for a clean round
               if: steps.pr.outputs.run == 'true'
               id: clean
               env:
                   PR: ${{ steps.pr.outputs.number }}
                   HEAD_BEFORE: ${{ steps.pr.outputs.head }}
+                  WAITING: ${{ runner.temp }}/waiting-on-maintainers
               run: |
                   head=$(gh pr view "$PR" --json headRefOid --jq .headRefOid)
                   if [ "$head" != "$HEAD_BEFORE" ]; then
                     echo "The agent pushed $head; the bot reviews it next."
+                    echo "clean=false" >> "$GITHUB_OUTPUT"; exit 0
+                  fi
+                  if [ -s "$WAITING" ]; then
+                    echo "The agent is waiting on a maintainer's answer; no beta until it is given:"
+                    cat "$WAITING"
                     echo "clean=false" >> "$GITHUB_OUTPUT"; exit 0
                   fi
                   if ! gh pr checks "$PR" --watch --interval 20 >/dev/null; then

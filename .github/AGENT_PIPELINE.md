@@ -33,7 +33,8 @@ comment `/release`            ship.yml              merges the PR, writes the CH
 4. **Test** the beta through BRAT, as the announcement describes.
 5. **Ask for changes on the PR, not the issue:** a comment or review on the PR by an org
    member starts a round in which the agent implements it (or replies asking, when it is
-   unclear). Greptile re-reviews, and a clean round cuts a new beta. Comments from
+   unclear; no beta goes out while it waits for your answer, and your reply starts the
+   next round). Greptile re-reviews, and a clean round cuts a new beta. Comments from
    outside the org are read as context but start nothing. Approving a review starts
    nothing either.
 6. **Ship:** comment `/release` on the PR or on its issue. You get a 🚀 reaction when the
