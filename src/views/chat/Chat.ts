@@ -35,6 +35,13 @@ export class ChatView extends FileView {
 		return "message-square";
 	}
 
+	/** Focus the composer once the chat has loaded. "New chat" calls this: the
+	 * session-change autofocus in Chat.svelte never fires when the chat it opens
+	 * is one this tab already shows (an empty New Chat gets reused). */
+	focusComposer(): void {
+		this.threadPathStore.focusRequest++;
+	}
+
 	async onLoadFile(file: TFile): Promise<void> {
 		await super.onLoadFile(file);
 		this.threadPathStore.current = file.path;

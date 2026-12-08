@@ -58,6 +58,15 @@ $effect(() => {
 	input?.focusEditor();
 });
 
+// Explicit focus requests (ChatView.focusComposer), e.g. from "New chat".
+let handledFocusRequest = 0;
+$effect(() => {
+	const request = threadPathStore.focusRequest;
+	if (request === handledFocusRequest || !input || registry?.isLoadingSession) return;
+	handledFocusRequest = request;
+	input.focusEditor();
+});
+
 function handleRootDragEnter(event: DragEvent) {
 	input?.handleDragEnter(event);
 }
@@ -269,8 +278,18 @@ function portalComposer(node: HTMLElement) {
 	// 44px before sliding down. So it's deferred to the moment
 	// `--keyboard-height` returns to 0 — unless focus moved to another editor
 	// (a note), which needs its toolbar at once.
+	//
+	// Except under Obsidian 1.16's native iOS chrome (`has-native-chrome`): its
+	// toolbar is drawn natively, and its keyboard-dismiss button floats above
+	// the keyboard whatever the toolbar payload says (verified on-device), so
+	// hiding the toolbar would only leave that button over the send button with
+	// an empty band beside it. There the toolbar stays, and the composer sits
+	// on it like a note's text does. Its buttons act on the composer, which is
+	// the workspace's active editor while focused.
 	const COMPOSING_CLASS = "s2b-composing";
 	const COMPOSING_BAND = -14;
+	const keepsNativeToolbar = () =>
+		document.body.classList.contains("has-native-chrome") && document.body.classList.contains("is-ios");
 	let composing = false;
 	let composingPending = false;
 	let composingCleanup: (() => void) | null = null;
@@ -294,7 +313,7 @@ function portalComposer(node: HTMLElement) {
 	const leafBottomGap = () =>
 		Number.parseFloat(composer?.style.getPropertyValue("--s2b-leaf-bottom-gap") ?? "") || 0;
 	const band = (keyboard: number, isComposing: boolean) =>
-		Math.max(keyboard + (isComposing ? COMPOSING_BAND : toolbarHeight), 52 + safeBottom, leafBottomGap());
+		Math.max(keyboard + (isComposing && !keepsNativeToolbar() ? COMPOSING_BAND : toolbarHeight), 52 + safeBottom, leafBottomGap());
 
 	// Core's toolbar technique: the element is already at its end position, so
 	// offset it back by the distance travelled and transition the offset away.
@@ -744,14 +763,17 @@ function portalComposer(node: HTMLElement) {
      toolbar's band (`--mobile-toolbar-height`) gets `COMPOSING_BAND` instead —
      set on the composer and the chat root only, never the document root, whose
      variable changes restyle the whole page. Keep the value in sync with
-     `COMPOSING_BAND`. */
-  :global(body.s2b-chat-composing .mobile-toolbar),
-  :global(body.s2b-chat-composing .mobile-toolbar-spacer) {
+     `COMPOSING_BAND`; neither applies under the native iOS chrome (see
+     `keepsNativeToolbar`). */
+  :global(body.s2b-chat-composing:not(.has-native-chrome.is-ios) .mobile-toolbar),
+  :global(body.s2b-chat-composing:not(.has-native-chrome.is-ios) .mobile-toolbar-spacer) {
     display: none;
   }
 
-  :global(.is-mobile .s2b-chat-root.s2b-composing),
-  :global(.is-mobile .s2b-chat-input-container.s2b-composer-portaled.s2b-composing) {
+  :global(body.is-mobile:not(.has-native-chrome.is-ios) .s2b-chat-root.s2b-composing),
+  :global(
+      body.is-mobile:not(.has-native-chrome.is-ios) .s2b-chat-input-container.s2b-composer-portaled.s2b-composing
+    ) {
     --mobile-toolbar-height: -14px;
   }
 

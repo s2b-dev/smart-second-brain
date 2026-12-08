@@ -3,4 +3,6 @@
  * component stays pinned to its own file rather than any global pointer. */
 export class ThreadPathStore {
 	current: string | null = $state(null);
+	/** Bumped to ask this tab's composer to take focus (see `ChatView.focusComposer`). */
+	focusRequest = $state(0);
 }

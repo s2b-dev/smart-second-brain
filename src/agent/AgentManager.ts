@@ -1,6 +1,6 @@
 import type { BaseMessage } from "@langchain/core/messages";
 import type { BaseChatModel } from "@langchain/core/language_models/chat_models";
-import { Notice, normalizePath, TFile } from "obsidian";
+import { Notice, normalizePath, TFile, type WorkspaceLeaf } from "obsidian";
 import { installObsidianFetch } from "../lib/obsidianFetch";
 import { invalidateProviderState } from "../lib/query";
 import type SecondBrainPlugin from "../main";
@@ -2232,11 +2232,19 @@ export class AgentManager {
 	 * .s2b-chat-root behind, which corrupts touch hit-testing on mobile (double-tap bug). */
 	private async openInChatLeaf(file: TFile, leaf = pickChatLeaf(this.plugin.app, file)) {
 		const workspace = this.plugin.app.workspace;
-		if (!leaf) return;
+		if (!leaf) return null;
 		await leaf.openFile(file);
 		recordFocusedChat(this.plugin.app, leaf);
 		await workspace.revealLeaf(leaf);
 		workspace.setActiveLeaf(leaf, { focus: true });
+		return leaf;
+	}
+
+	/** Ask the chat view in `leaf` to focus its composer. Duck-typed so this
+	 * module doesn't import the view (and the Svelte tree behind it). */
+	private focusChatComposer(leaf: WorkspaceLeaf | null): void {
+		const view = leaf?.view as { focusComposer?: () => void } | undefined;
+		view?.focusComposer?.();
 	}
 
 	/** Open (and reveal) the chat leaf for a given thread path. Used to navigate
@@ -2275,7 +2283,7 @@ export class AgentManager {
 		const existingNewChat = await this.chatManager.findEmptyNewChatThread(reusable);
 		const existingFile = existingNewChat ? app.vault.getFileByPath(existingNewChat) : null;
 		if (existingNewChat && existingFile) {
-			await this.openInChatLeaf(existingFile, targetFor(existingFile));
+			this.focusChatComposer(await this.openInChatLeaf(existingFile, targetFor(existingFile)));
 			return existingNewChat;
 		}
 
@@ -2301,7 +2309,7 @@ export class AgentManager {
 
 		const file = this.plugin.app.vault.getAbstractFileByPath(path);
 		if (file instanceof TFile) {
-			await this.openInChatLeaf(file);
+			this.focusChatComposer(await this.openInChatLeaf(file));
 		}
 		return path;
 	}
