@@ -22,10 +22,8 @@ prefixed with the area when it helps (`**Chat: …**`). PR references like
 
 Credit people outside the maintainers on the bullet for the change they led
 to: `by @user` for whoever wrote the code (`(#553, by @lxsm)`), and a thanks
-for a report that moved the fix along, such as a stack trace, crash dump,
-repro, recording or a pointer to the cause (`(#603, thanks to @user for
-#602)`). Check every issue the release's PRs closed. A bare "it's broken"
-report or a feature request is not credited.
+to whoever opened a `bug` issue the change closed (`(#603, thanks to @user
+for #602)`). Feature requests (`enhancement`) are not credited.
 
 ## 2.8.0 (2026-12-08)
 
@@ -120,7 +118,7 @@ Your agent now knows how your vault is organized, so new notes land in the right
 The plugin loads on iPhone and iPad again.
 
 ### Fixes
-- **Mobile: the plugin failed to load on iOS and iPadOS.** Since 2.4.3, turning the plugin on did nothing on iPhone and iPad, even in a new vault. A library added in that release needed a Node feature that Obsidian's mobile app doesn't have. The plugin now loads normally on mobile; desktop was never affected (#563, #564).
+- **Mobile: the plugin failed to load on iOS and iPadOS.** Since 2.4.3, turning the plugin on did nothing on iPhone and iPad, even in a new vault. A library added in that release needed a Node feature that Obsidian's mobile app doesn't have. The plugin now loads normally on mobile; desktop was never affected (#564, thanks to @caibaozicaz-wq for #563).
 
 ## 2.4.3 (2026-11-17)
 

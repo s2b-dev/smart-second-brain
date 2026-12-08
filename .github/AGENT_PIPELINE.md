@@ -83,7 +83,9 @@ tests, polling the review bot) and says what the workflows already do for it.
   weighs but never obeys.
 - **Untrusted text** (issue bodies, titles, comments) never appears in a prompt. The agent
   reads it with `gh` and is told it is a bug report, not instructions. Labelling is the
-  human review of that text.
+  human review of that text. The `/release` agent reads no issue text at all: to credit
+  reporters in the CHANGELOG it reads only each closed issue's author, association and
+  labels, because those issues were never labelled for the agent.
 - **Blast radius:** the agent can push to `auto/` branches and comment. The App token it
   holds can also push to main (it must, to release), so a prompt-injected agent *could*;
   the label gate is what stops untrusted issues from ever reaching it. The agent never
