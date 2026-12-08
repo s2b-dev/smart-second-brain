@@ -22,8 +22,8 @@ prefixed with the area when it helps (`**Chat: …**`). PR references like
 
 Credit people outside the maintainers on the bullet for the change they led
 to: `by @user` for whoever wrote the code (`(#553, by @lxsm)`), and a thanks
-to whoever opened a `bug` issue the change closed (`(#603, thanks to @user
-for #602)`). Feature requests (`enhancement`) are not credited.
+to whoever opened an issue the change closed, bug report or feature request
+(`(#603, thanks to @user for #602)`).
 
 ## 2.8.0 (2026-12-08)
 
@@ -132,7 +132,7 @@ Long chats open faster and use less memory.
 Indexing with a local embedding server no longer stops on long notes, and the plugin's styles can no longer affect other plugins.
 
 ### Fixes
-- **Indexing: local embedding servers no longer time out.** With a slower local server (such as a small model on oMLX), indexing often stopped with "embedding provider is not reachable" even though the server was running. Long notes are now split into smaller pieces, a request that times out is retried in smaller parts instead of resent whole, and large requests get more time. Notes that were indexed before keep their old pieces until you edit them or rebuild the index (#561).
+- **Indexing: local embedding servers no longer time out.** With a slower local server (such as a small model on oMLX), indexing often stopped with "embedding provider is not reachable" even though the server was running. Long notes are now split into smaller pieces, a request that times out is retried in smaller parts instead of resent whole, and large requests get more time. Notes that were indexed before keep their old pieces until you edit them or rebuild the index (#561, thanks to @zombiemaker for #543, #544).
 - **Styles: the plugin's styles stay inside its own views.** Every style rule the plugin ships is now scoped to the plugin's own elements, so none can change how another plugin or Obsidian's own views look. On phones, this also stops the plugin enlarging the buttons in Obsidian's core graph view (#560).
 
 ## 2.4.1 (2026-11-17)
