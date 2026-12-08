@@ -279,20 +279,17 @@ function portalComposer(node: HTMLElement) {
 	// `--keyboard-height` returns to 0 — unless focus moved to another editor
 	// (a note), which needs its toolbar at once.
 	//
-	// Obsidian 1.16's native iOS chrome (`has-native-chrome`) draws its own
-	// keyboard-dismiss button natively, floating right above the keyboard on the
-	// right, whenever the keyboard is up — even with the toolbar hidden and no
-	// keyboard key in the payload (verified on-device), so it can't be hidden
-	// from here. Sitting right on the keyboard would put the send button under
-	// it, so the composer keeps clear of its band instead: the 44px button plus
-	// its 8px gap, on top of the usual `COMPOSING_BAND`.
+	// Except under Obsidian 1.16's native iOS chrome (`has-native-chrome`): its
+	// toolbar is drawn natively, and its keyboard-dismiss button floats above
+	// the keyboard whatever the toolbar payload says (verified on-device), so
+	// hiding the toolbar would only leave that button over the send button with
+	// an empty band beside it. There the toolbar stays, and the composer sits
+	// on it like a note's text does. Its buttons act on the composer, which is
+	// the workspace's active editor while focused.
 	const COMPOSING_CLASS = "s2b-composing";
 	const COMPOSING_BAND = -14;
-	const NATIVE_KEYBOARD_BUTTON_BAND = 52;
-	const composingBand = () =>
-		document.body.classList.contains("has-native-chrome") && document.body.classList.contains("is-ios")
-			? COMPOSING_BAND + NATIVE_KEYBOARD_BUTTON_BAND
-			: COMPOSING_BAND;
+	const keepsNativeToolbar = () =>
+		document.body.classList.contains("has-native-chrome") && document.body.classList.contains("is-ios");
 	let composing = false;
 	let composingPending = false;
 	let composingCleanup: (() => void) | null = null;
@@ -316,7 +313,7 @@ function portalComposer(node: HTMLElement) {
 	const leafBottomGap = () =>
 		Number.parseFloat(composer?.style.getPropertyValue("--s2b-leaf-bottom-gap") ?? "") || 0;
 	const band = (keyboard: number, isComposing: boolean) =>
-		Math.max(keyboard + (isComposing ? composingBand() : toolbarHeight), 52 + safeBottom, leafBottomGap());
+		Math.max(keyboard + (isComposing && !keepsNativeToolbar() ? COMPOSING_BAND : toolbarHeight), 52 + safeBottom, leafBottomGap());
 
 	// Core's toolbar technique: the element is already at its end position, so
 	// offset it back by the distance travelled and transition the offset away.
@@ -765,23 +762,19 @@ function portalComposer(node: HTMLElement) {
      the chat composer has focus, and every rule above that reserves the
      toolbar's band (`--mobile-toolbar-height`) gets `COMPOSING_BAND` instead —
      set on the composer and the chat root only, never the document root, whose
-     variable changes restyle the whole page. Keep the values in sync with
-     `composingBand()`. */
-  :global(body.s2b-chat-composing .mobile-toolbar),
-  :global(body.s2b-chat-composing .mobile-toolbar-spacer) {
+     variable changes restyle the whole page. Keep the value in sync with
+     `COMPOSING_BAND`; neither applies under the native iOS chrome (see
+     `keepsNativeToolbar`). */
+  :global(body.s2b-chat-composing:not(.has-native-chrome.is-ios) .mobile-toolbar),
+  :global(body.s2b-chat-composing:not(.has-native-chrome.is-ios) .mobile-toolbar-spacer) {
     display: none;
   }
 
-  :global(.is-mobile .s2b-chat-root.s2b-composing),
-  :global(.is-mobile .s2b-chat-input-container.s2b-composer-portaled.s2b-composing) {
+  :global(body.is-mobile:not(.has-native-chrome.is-ios) .s2b-chat-root.s2b-composing),
+  :global(
+      body.is-mobile:not(.has-native-chrome.is-ios) .s2b-chat-input-container.s2b-composer-portaled.s2b-composing
+    ) {
     --mobile-toolbar-height: -14px;
-  }
-
-  /* `COMPOSING_BAND + NATIVE_KEYBOARD_BUTTON_BAND`: clear the native
-     keyboard-dismiss button Obsidian 1.16 floats above the iOS keyboard. */
-  :global(body.has-native-chrome.is-ios .s2b-chat-root.s2b-composing),
-  :global(body.has-native-chrome.is-ios .s2b-chat-input-container.s2b-composer-portaled.s2b-composing) {
-    --mobile-toolbar-height: 38px;
   }
 
   /* Anchor the absolute s2b-chat-root to the leaf's content area. `:has` is supported
