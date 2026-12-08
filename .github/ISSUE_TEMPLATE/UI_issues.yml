@@ -27,6 +27,6 @@ body:
     attributes:
       label: Diagnostics
       description: |
-        In **Settings → Smart Second Brain → Troubleshooting**, click **Copy diagnostics** and paste it here. It includes your versions, platform, theme, and other plugins.
+        In **Settings → Smart Second Brain → Troubleshooting**, under **Copy diagnostics** click **Show diagnostics**, copy the report and paste it here. It includes your versions, platform, theme, and other plugins.
     validations:
       required: true

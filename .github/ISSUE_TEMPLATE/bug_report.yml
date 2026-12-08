@@ -24,7 +24,7 @@ body:
     attributes:
       label: Diagnostics
       description: |
-        In **Settings → Smart Second Brain → Troubleshooting**, click **Copy diagnostics**, check the preview for anything you'd rather not share, and paste it here. It covers your versions, platform, other plugins, provider setup, and the plugin's recent warnings and errors. It never includes API keys or note content.
+        In **Settings → Smart Second Brain → Troubleshooting**, under **Copy diagnostics** click **Show diagnostics**, check the report for anything you'd rather not share, copy it, and paste it here. It covers your versions, platform, other plugins, provider setup, and the plugin's recent warnings and errors. It never includes API keys or note content.
 
         If the plugin doesn't load at all, paste Obsidian's own info instead: Command palette → *Show debug info* → *Copy to clipboard*.
     validations:
