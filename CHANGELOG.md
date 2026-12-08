@@ -20,6 +20,19 @@ with nothing else gets only the lede. Lead each bullet with a bold summary,
 prefixed with the area when it helps (`**Chat: …**`). PR references like
 `(#505)` become links in the plugin.
 
+## 2.8.0 (2026-12-08)
+
+A diagnostics report for bug reports, and a fix for questions from the agent.
+
+### New
+- **Settings: copy diagnostics for a bug report.** Settings → Troubleshooting has a **Copy diagnostics** row that shows a report of your setup and recent errors to check and paste into a bug report. It leaves out API keys, endpoints and note content (#607).
+
+### Improvements
+- **Settings: clearer verbose logging.** The developer console setting is now called **Verbose logging** and explains when to turn it on; warnings and errors are recorded either way (#607).
+
+### Fixes
+- **Chat: questions from the agent no longer fail.** On mobile and some Windows desktops, a turn where the agent asked you a question could end with "Called interrupt() outside the context of a graph" instead of showing the question (#603).
+
 ## 2.7.2 (2026-11-27)
 
 A tidier provider directory and cleanup from Obsidian's plugin review.
