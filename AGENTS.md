@@ -71,8 +71,9 @@ provider tables, or FAQ content back into it; that duplication is what caused
 the README to drift out of date.
 
 **Before cutting a release**, refresh the site's enumerable facts. A release shipped
-through the agent pipeline (`ship.yml`, below) has an agent do this in a site PR; a
-release cut by hand still needs it done by hand. The checklist lives in `../site/CLAUDE.md` under "Before a plugin
+through the agent pipeline (`ship.yml`, below) has an agent do this in a site PR, and
+also fix pages whose instructions the release's PRs made wrong; a release cut by hand
+still needs both done by hand. The checklist lives in `../site/CLAUDE.md` under "Before a plugin
 release" and covers the provider list, bundled skills, built-in tools,
 `minAppVersion`, and platform support. Changing `PROVIDER_TEMPLATES`,
 `BUILT_IN_TOOL_IDS`, `src/skills/defaults/`, or `manifest.json` means the site
