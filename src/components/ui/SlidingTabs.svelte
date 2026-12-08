@@ -9,15 +9,10 @@ export interface SlidingTab<Id extends string> {
 
 <script lang="ts" generics="T extends string">
 import { Tabs } from "bits-ui";
-import { type Snippet, untrack } from "svelte";
+import type { Snippet } from "svelte";
+import { prefersReducedMotion, Spring } from "svelte/motion";
 import { icon as iconAction } from "../../utils/utils";
-import {
-	cubicBezier,
-	computeIndicatorGeometry,
-	type IndicatorGeometry,
-	lerpGeometry,
-	sameGeometry,
-} from "./slidingTabsGeometry";
+import { computeIndicatorGeometry, type IndicatorGeometry, sameGeometry } from "./slidingTabsGeometry";
 
 interface Props {
 	/** Bindable active tab id. */
@@ -52,16 +47,18 @@ let {
 let listEl = $state<HTMLElement | null>(null);
 const triggerEls = new Map<T, HTMLElement>();
 
-// Indicator geometry (px), relative to the list's padding box.
-let indicator = $state<{ left: number; top: number; width: number; height: number; ready: boolean }>({
-	left: 0,
-	top: 0,
-	width: 0,
-	height: 0,
-	ready: false,
-});
+// Where the pill is drawn, in the list's layout px. A spring rather than a CSS
+// transition: on phones (`collapseInactiveOnPhone`) the active tab is itself moving
+// and growing for ~240ms while its label animates open, so the target changes every
+// frame. Retargeting a CSS transition restarts its ease each time and the pill
+// stutters behind the tab (#613); a spring just keeps chasing the moving target.
+// Stiffness/damping are near critical damping (damping ≈ 2√stiffness), so the pill
+// settles in about the label's 240ms without overshooting.
+const pill = new Spring<IndicatorGeometry>({ left: 0, top: 0, width: 0, height: 0 }, { stiffness: 0.2, damping: 0.9 });
+// False until the first successful measure; the pill stays hidden until then.
+let ready = $state(false);
 
-/** Re-measures where the pill must end up: over the active tab as laid out right now. */
+/** Where the pill must end up: over the active tab as laid out right now. */
 function measureTarget(): IndicatorGeometry | null {
 	const active = triggerEls.get(value);
 	if (!listEl || !active) return null;
@@ -73,88 +70,47 @@ function measureTarget(): IndicatorGeometry | null {
 	});
 }
 
-/** Moves the pill; returns true when it actually moved. */
-function place(geometry: IndicatorGeometry): boolean {
-	// Only write when geometry actually changed — writing an equal value still
-	// counts as a state change to Svelte and can retrigger dependent effects,
-	// producing an effect_update_depth_exceeded loop.
-	if (indicator.ready && sameGeometry(indicator, geometry)) return false;
-	indicator = { ...geometry, ready: true };
+/** Points the pill at the active tab; returns true when the target moved. */
+function measure(): boolean {
+	const target = measureTarget();
+	if (!target) return false;
+	if (ready && sameGeometry(pill.target, target)) return false;
+	// The first placement (mount, or returning to this settings pane) snaps, so the
+	// pill never slides in from 0,0. So does every move under reduced motion.
+	const instant = !ready || prefersReducedMotion.current;
+	pill.set(target, { instant });
+	ready = true;
 	return true;
 }
 
-// The glide between tabs is driven frame by frame from JS, not by a CSS transition
-// on the pill. On phones (`collapseInactiveOnPhone`) the active tab is itself moving
-// and growing for ~240ms while its label animates open, so the pill's target changes
-// every frame. Feeding each new target to a CSS transition restarted its 240ms ease
-// on every frame, and the pill visibly stuttered behind the tab (#613, beta feedback).
-// Instead each frame blends from where the pill was when the switch began toward the
-// tab's *live* position, along the same curve as the label: at the end the blend
-// equals the live position, which is the tab's final one, in one smooth motion.
-const GLIDE_MS = 240;
-const glideEase = cubicBezier(0.32, 0.72, 0, 1); // matches the label transition below
-
-// How long (in frames) the active tab's geometry must hold still before the frame
-// loop stops, and the hard cap on how long it may run without settling. The loop
-// keeps measuring after the glide because the strip may be mounted while still
-// hidden/unsized (Obsidian shows settings tabs lazily) and the label animation can
-// outlast the glide by a frame or two.
+// Measure every frame until the active tab's geometry has held still for a few
+// frames (capped). One switch-time measure isn't enough: the strip may be mounted
+// while still hidden/unsized (Obsidian shows settings tabs lazily), and on phones
+// the tab keeps moving until its label animation ends.
 const SETTLE_FRAMES = 8;
 const MAX_FRAMES = 90;
-
-let glide: { from: IndicatorGeometry; start: number | null } | null = null;
 let raf = 0;
 let frames = 0;
 let still = 0;
 
-function tick(now: number) {
+function tick() {
 	raf = 0;
-	const target = measureTarget();
-	let moved = false;
-	if (target) {
-		if (glide && indicator.ready) {
-			glide.start ??= now;
-			const progress = Math.min(1, (now - glide.start) / GLIDE_MS);
-			moved = place(lerpGeometry(glide.from, target, glideEase(progress)));
-			if (progress >= 1) glide = null;
-		} else {
-			glide = null;
-			moved = place(target);
-		}
-	}
-	still = moved || !indicator.ready || glide ? 0 : still + 1;
-	if (still >= SETTLE_FRAMES || frames++ > MAX_FRAMES) return;
+	still = measure() || !ready ? 0 : still + 1;
+	if (still >= SETTLE_FRAMES || ++frames > MAX_FRAMES) return;
 	raf = window.requestAnimationFrame(tick);
 }
 
-/** (Re)starts the frame loop: measures from the next frame until the pill settles. */
+/** (Re)starts the measure loop from the next frame. */
 function kick() {
 	frames = 0;
 	still = 0;
 	if (!raf) raf = window.requestAnimationFrame(tick);
 }
 
-function prefersReducedMotion(): boolean {
-	return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-}
-
-// Glide whenever the active tab changes; re-measure when the tab set changes. The
-// first placement (mount, or returning to this settings pane) snaps instead, since
-// `indicator.ready` is still false then, so the pill never slides in from 0,0.
-let lastValue: T | undefined;
 $effect(() => {
+	void value;
 	void tabs.length;
-	const next = value;
-	// untrack: the pill is rewritten every frame, and this effect must not rerun (and
-	// restart the loop) on each of those writes.
-	untrack(() => {
-		if (next !== lastValue && lastValue !== undefined && indicator.ready && !prefersReducedMotion()) {
-			const { left, top, width, height } = indicator;
-			glide = { from: { left, top, width, height }, start: null };
-		}
-		lastValue = next;
-		kick();
-	});
+	kick();
 });
 
 $effect(() => () => {
@@ -210,10 +166,10 @@ function registerTrigger(node: HTMLElement, id: T) {
 		     Hidden until first measured to avoid a flash at 0,0. -->
 		<span
 			class="s2b-tab-indicator"
-			class:ready={indicator.ready}
-			style:transform={`translate(${indicator.left}px, ${indicator.top}px)`}
-			style:width={`${indicator.width}px`}
-			style:height={`${indicator.height}px`}
+			class:ready
+			style:transform={`translate(${pill.current.left}px, ${pill.current.top}px)`}
+			style:width={`${pill.current.width}px`}
+			style:height={`${pill.current.height}px`}
 			aria-hidden="true"
 		></span>
 
@@ -269,8 +225,8 @@ function registerTrigger(node: HTMLElement, id: T) {
 	   shrink to bare icons so the whole strip fits on screen at once — no hidden
 	   tabs, no horizontal scrolling — and the active tab expands to icon + label
 	   inside the pill. The label animates via max-width/margin (not display), so
-	   the trigger's width change is continuous and the frame-driven pill glides
-	   along with it. Timing mirrors GLIDE_MS / glideEase so they move as one.
+	   the trigger's width change is continuous and the spring-driven pill glides
+	   along with it. The pill's spring settles in about the same 240ms.
 	   Only `.s2b-tab-icon + .s2b-tab-text` is targeted: a tab without an icon
 	   never collapses, so label-only strips are unaffected even with the flag on. */
 	:global(.is-phone .s2b-tabs-collapse) {
@@ -375,10 +331,10 @@ function registerTrigger(node: HTMLElement, id: T) {
 		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--interactive-accent) 24%, transparent);
 		opacity: 0;
 		pointer-events: none;
-		/* No CSS transition: the glide is driven per frame from JS (see tick()),
-		   because the target moves while the phone labels animate, and transitioning
-		   here as well would make every frame restart a 240ms ease. The first
-		   placement (opacity 0 → 1) snaps, so the pill never fades in on mount. */
+		/* No CSS transition: the glide is the `pill` spring, which can follow a target
+		   that moves while the phone labels animate (a transition would restart its
+		   ease every frame). The first placement (opacity 0 → 1) snaps, so the pill
+		   never fades in on mount. */
 		transition: none;
 	}
 	.s2b-tab-indicator.ready {

@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-	computeIndicatorGeometry,
-	cubicBezier,
-	lerpGeometry,
-	sameGeometry,
-} from "../../src/components/ui/slidingTabsGeometry";
+import { computeIndicatorGeometry, sameGeometry } from "../../src/components/ui/slidingTabsGeometry";
 
 const layout = (width: number, height: number, scrollLeft = 0, scrollTop = 0) => ({
 	width,
@@ -71,46 +66,5 @@ describe("sameGeometry", () => {
 	it("detects a real move or resize", () => {
 		expect(sameGeometry(g, { ...g, left: 54 })).toBe(false);
 		expect(sameGeometry(g, { ...g, width: 72 })).toBe(false);
-	});
-});
-
-describe("lerpGeometry", () => {
-	const from = { left: 0, top: 4, width: 40, height: 34 };
-	const to = { left: 200, top: 4, width: 100, height: 34 };
-
-	it("returns the endpoints at 0 and 1 and blends in between", () => {
-		expect(lerpGeometry(from, to, 0)).toEqual(from);
-		expect(lerpGeometry(from, to, 1)).toEqual(to);
-		expect(lerpGeometry(from, to, 0.5)).toEqual({ left: 100, top: 4, width: 70, height: 34 });
-	});
-});
-
-describe("cubicBezier", () => {
-	it("is the identity for the linear curve", () => {
-		const linear = cubicBezier(0, 0, 1, 1);
-		for (const x of [0, 0.1, 0.25, 0.5, 0.9, 1]) expect(linear(x)).toBeCloseTo(x, 5);
-	});
-
-	it("pins the endpoints and clamps outside [0, 1]", () => {
-		const ease = cubicBezier(0.32, 0.72, 0, 1);
-		expect(ease(0)).toBe(0);
-		expect(ease(1)).toBe(1);
-		expect(ease(-0.5)).toBe(0);
-		expect(ease(2)).toBe(1);
-	});
-
-	it("matches CSS ease (0.25, 0.1, 0.25, 1) at its midpoint", () => {
-		// Reference value of CSS `ease` at 50% progress.
-		expect(cubicBezier(0.25, 0.1, 0.25, 1)(0.5)).toBeCloseTo(0.8024, 3);
-	});
-
-	it("is monotonic for the glide curve, so the pill never backtracks", () => {
-		const ease = cubicBezier(0.32, 0.72, 0, 1);
-		let prev = 0;
-		for (let i = 1; i <= 100; i++) {
-			const y = ease(i / 100);
-			expect(y).toBeGreaterThanOrEqual(prev);
-			prev = y;
-		}
 	});
 });
