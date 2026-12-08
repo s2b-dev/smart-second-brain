@@ -3,6 +3,7 @@ import {
 	MarkdownView,
 	Menu,
 	Notice,
+	Platform,
 	Plugin,
 	TFile,
 	WorkspaceLeaf,
@@ -607,6 +608,7 @@ export default class SecondBrainPlugin extends Plugin {
 			installMobileNewChatEntryPoints(this.app, {
 				title: t("plugin.commands.new_chat"),
 				onNewChat: () => void this.agentManager.createNewChat(),
+				isIos: Platform.isIosApp,
 			}),
 		);
 

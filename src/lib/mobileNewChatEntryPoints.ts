@@ -12,6 +12,12 @@ import type { App, Menu } from "obsidian";
  *   Without that refresh, a patch installed after the first render shows the
  *   stale menu (verified on-device). Android's floating button reads the list
  *   from a module-private function instead, so there the patch is inert.
+ * - **The item's icon on iOS.** Before handing a menu to the native side,
+ *   Obsidian swaps each icon for a real SF Symbol through a fixed table of
+ *   ~150 Lucide names; anything missing (every chat icon) is sent as a
+ *   rasterized Lucide PNG, which looks heavier than its system-drawn
+ *   neighbours. We wrap the native bridge's `postMessage` and, in menu
+ *   payloads, replace the image of our item with the `plus.bubble` symbol.
  * - **Home-screen quick actions** (long-press the app icon), via
  *   `app.mobileQuickActions.registerQuickAction`. Core registers New note and
  *   Daily note the same way. It must be registered synchronously during
@@ -22,8 +28,8 @@ import type { App, Menu } from "obsidian";
  * does nothing when Obsidian changes it.
  */
 
-/** iOS SF Symbol for the quick action (the menu item takes a Lucide icon). */
-export const QUICK_ACTION_SF_SYMBOL = "plus.bubble";
+/** iOS SF Symbol for the quick action and the native plus-button menu item. */
+export const NEW_CHAT_SF_SYMBOL = "plus.bubble";
 export const QUICK_ACTION_ID = "smart-second-brain:new-chat";
 export const MENU_ICON = "message-square-plus";
 
@@ -42,16 +48,29 @@ interface MobileQuickActions {
 	unregisterQuickAction?: (id: string) => void;
 }
 
+interface NativeBridge {
+	postMessage?: (message: unknown) => unknown;
+}
+
 interface MobileInternals {
 	mobileNavbar?: MobileNavbar | null;
 	mobileQuickActions?: MobileQuickActions | null;
-	nativeChrome?: { menus?: { refreshBarMenus?: () => void } } | null;
+	nativeChrome?: { handler?: NativeBridge | null; menus?: { refreshBarMenus?: () => void } } | null;
+}
+
+/** One menu item as Obsidian serializes it for the native side. */
+interface NativeMenuItem {
+	title?: unknown;
+	image?: unknown;
+	symbol?: unknown;
 }
 
 export interface NewChatEntryPointOptions {
 	/** Localized label, e.g. "New chat". */
 	title: string;
 	onNewChat: () => void;
+	/** Only iOS reads SF Symbol names; Android's native menus use Material icons. */
+	isIos: boolean;
 }
 
 function refreshNativeBarMenus(internals: MobileInternals): void {
@@ -95,6 +114,45 @@ function hookPlusMenu(internals: MobileInternals, options: NewChatEntryPointOpti
 	};
 }
 
+/** In a native menu payload, give our item the SF Symbol instead of a PNG. */
+function useSymbolForOurItem(message: unknown, title: string): void {
+	const items = (message as { menu?: { items?: unknown } } | null)?.menu?.items;
+	if (!Array.isArray(items)) return;
+	for (const item of items as Array<NativeMenuItem | null>) {
+		// Only an item Obsidian could not map (it carries an image): if a later
+		// Obsidian maps the icon itself, its choice wins.
+		if (!item || item.title !== title || item.image === undefined) continue;
+		// biome-ignore lint/performance/noDelete: send the exact shape Obsidian uses for a mapped icon ({symbol}, no image key); an `image: undefined` key is not that shape.
+		delete item.image;
+		item.symbol = NEW_CHAT_SF_SYMBOL;
+	}
+}
+
+function hookNativeMenuIcon(internals: MobileInternals, options: NewChatEntryPointOptions): (() => void) | null {
+	if (!options.isIos) return null;
+	const bridge = internals.nativeChrome?.handler;
+	const original = bridge?.postMessage;
+	if (!bridge || typeof original !== "function") return null;
+
+	let active = true;
+	const ours = function (this: NativeBridge, message: unknown): unknown {
+		if (active) {
+			try {
+				useSymbolForOurItem(message, options.title);
+			} catch {
+				// Never let the icon tweak break a message to the native side.
+			}
+		}
+		return original.call(this, message);
+	};
+	bridge.postMessage = ours;
+
+	return () => {
+		active = false;
+		if (bridge.postMessage === ours) bridge.postMessage = original;
+	};
+}
+
 function hookQuickAction(internals: MobileInternals, options: NewChatEntryPointOptions): (() => void) | null {
 	const quickActions = internals.mobileQuickActions;
 	if (
@@ -106,21 +164,23 @@ function hookQuickAction(internals: MobileInternals, options: NewChatEntryPointO
 	}
 	quickActions.registerQuickAction(QUICK_ACTION_ID, {
 		title: options.title,
-		iconName: QUICK_ACTION_SF_SYMBOL,
+		iconName: NEW_CHAT_SF_SYMBOL,
 		callback: () => options.onNewChat(),
 	});
 	return () => quickActions.unregisterQuickAction?.(QUICK_ACTION_ID);
 }
 
 /**
- * Install both entry points. Returns a cleanup that removes whatever was
+ * Install the entry points. Returns a cleanup that removes whatever was
  * installed; safe to call when neither hook was available (desktop, older
  * Obsidian).
  */
 export function installMobileNewChatEntryPoints(app: App, options: NewChatEntryPointOptions): () => void {
 	const internals = app as unknown as MobileInternals;
 	const cleanups: Array<() => void> = [];
-	for (const hook of [hookPlusMenu, hookQuickAction]) {
+	// The icon hook goes first so the menu refresh hookPlusMenu triggers already
+	// passes through it.
+	for (const hook of [hookNativeMenuIcon, hookPlusMenu, hookQuickAction]) {
 		try {
 			const cleanup = hook(internals, options);
 			if (cleanup) cleanups.push(cleanup);
