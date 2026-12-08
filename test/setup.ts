@@ -21,6 +21,22 @@ const localStorageMock = {
 };
 vi.stubGlobal("localStorage", localStorageMock);
 
+// jsdom has no matchMedia, and `svelte/motion` (Spring, prefersReducedMotion) calls it
+// at import time. A plain function, not vi.fn: `mockReset` would wipe a mock's return.
+if (typeof window !== "undefined" && !window.matchMedia) {
+	window.matchMedia = (query: string) =>
+		({
+			matches: false,
+			media: query,
+			onchange: null,
+			addEventListener: () => {},
+			removeEventListener: () => {},
+			addListener: () => {},
+			removeListener: () => {},
+			dispatchEvent: () => false,
+		}) as MediaQueryList;
+}
+
 // Reset mocks between tests
 afterEach(() => {
 	vi.restoreAllMocks();
