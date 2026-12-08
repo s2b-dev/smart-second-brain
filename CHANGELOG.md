@@ -23,7 +23,7 @@ prefixed with the area when it helps (`**Chat: …**`). PR references like
 Credit people outside the maintainers on the bullet for the change they led
 to: `by @user` for whoever wrote the code (`(#553, by @lxsm)`), and a thanks
 for a report that moved the fix along, such as a stack trace, crash dump,
-repro, recording or a pointer to the cause (`(#603; thanks to @user for
+repro, recording or a pointer to the cause (`(#603, thanks to @user for
 #602)`). Check every issue the release's PRs closed. A bare "it's broken"
 report or a feature request is not credited.
 
@@ -38,7 +38,7 @@ A diagnostics report for bug reports, and a fix for questions from the agent.
 - **Settings: clearer verbose logging.** The developer console setting is now called **Verbose logging** and explains when to turn it on; warnings and errors are recorded either way (#607).
 
 ### Fixes
-- **Chat: questions from the agent no longer fail.** On mobile and some Windows desktops, a turn where the agent asked you a question could end with "Called interrupt() outside the context of a graph" instead of showing the question (#603; thanks to @jesseqinjia for #602).
+- **Chat: questions from the agent no longer fail.** On mobile and some Windows desktops, a turn where the agent asked you a question could end with "Called interrupt() outside the context of a graph" instead of showing the question (#603, thanks to @jesseqinjia for #602).
 
 ## 2.7.2 (2026-11-27)
 
@@ -142,7 +142,7 @@ Indexing with a local embedding server no longer stops on long notes, and the pl
 Excalidraw drawings display again while Smart Second Brain is enabled.
 
 ### Fixes
-- **Excalidraw drawings no longer go blank.** A generic style rule in the plugin's stylesheet moved Excalidraw's drawing canvas out of place, so drawings looked empty until the plugin was disabled. The plugin no longer ships that rule or similar unused ones that could affect other plugins (#559; thanks to @ggrant2001 for #558).
+- **Excalidraw drawings no longer go blank.** A generic style rule in the plugin's stylesheet moved Excalidraw's drawing canvas out of place, so drawings looked empty until the plugin was disabled. The plugin no longer ships that rule or similar unused ones that could affect other plugins (#559, thanks to @ggrant2001 for #558).
 
 ## 2.4.0 (2026-11-16)
 
@@ -159,9 +159,9 @@ You choose which files have their contents indexed, web search gains a second ke
 
 ### Fixes
 - **Chat: summarizing a long chat no longer drops older history.** The summary now covers everything it replaces. A failed or empty summary is rejected, and repeated failures show a notice (#548).
-- **Agents: re-picking the same model keeps your context window** instead of resetting it to the provider's value (#547; thanks to @jibedoubleve for #542).
+- **Agents: re-picking the same model keeps your context window** instead of resetting it to the provider's value (#547, thanks to @jibedoubleve for #542).
 - **Settings: changes from another device are picked up.** When Obsidian Sync or a hand edit changes the plugin's settings file while Obsidian runs, the plugin reloads it instead of overwriting it on the next save (#556).
-- **Search: Excalidraw drawings are no longer re-embedded on every autosave.** Drawings are re-indexed once you stop drawing, and blank drawings are skipped (#549; thanks to @mn9wd69784-lgtm for #541).
+- **Search: Excalidraw drawings are no longer re-embedded on every autosave.** Drawings are re-indexed once you stop drawing, and blank drawings are skipped (#549, thanks to @mn9wd69784-lgtm for #541).
 - **Search: embedding no longer times out on shared endpoints.** Embedding requests are capped in size, and a rate limit pauses indexing with a single notice instead of one per note (#553, by @lxsm).
 
 **Thanks** to @KGKallasmaa for the Keenable provider and @lxsm for the embedding fix.
@@ -225,7 +225,7 @@ Stability release for the Obsidian 1.13 installer (Electron 43) and for long cha
 - **`.chat` files shrink dramatically** (#483, by @Direct-Launch). Runtime callbacks were being persisted into every checkpoint; one 66 MB chat dropped to about 90 KB. Existing files shrink the next time they are saved.
 
 ### Search and indexing
-- **Ollama embedding errors stop retrying for minutes** and chunks are sized to the server's `num_ctx` (#487; thanks to @psxvoid for #485).
+- **Ollama embedding errors stop retrying for minutes** and chunks are sized to the server's `num_ctx` (#487, thanks to @psxvoid for #485).
 - **Fresh index builds no longer race startup validation**, and the id counter survives a missing metadata record (#491, #493).
 - **Note counts stay current** during and after interrupted builds (#490).
 - **Stale-note detection on both indexers**, no dropped edits during builds, lighter search hits (#495, #497).
