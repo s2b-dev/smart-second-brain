@@ -68,9 +68,13 @@ function hookPlusMenu(internals: MobileInternals, options: NewChatEntryPointOpti
 	const original = navbar?.createNewMenu;
 	if (!navbar || typeof original !== "function") return null;
 
+	// Cleared on cleanup. A wrapper installed after ours keeps calling ours, so
+	// once unloaded it must pass straight through instead of adding a dead item.
+	let active = true;
 	// Called as a method on the navbar, so forward `this` rather than binding.
 	const ours = function (this: MobileNavbar, ...args: unknown[]): Menu {
 		const menu = original.apply(this, args);
+		if (!active) return menu;
 		menu.addItem((item) =>
 			item
 				.setTitle(options.title)
@@ -83,6 +87,7 @@ function hookPlusMenu(internals: MobileInternals, options: NewChatEntryPointOpti
 	refreshNativeBarMenus(internals);
 
 	return () => {
+		active = false;
 		// Restore only if OUR wrapper is still installed: if someone wrapped it
 		// after us, writing the original back would silently uninstall theirs.
 		if (navbar.createNewMenu === ours) navbar.createNewMenu = original;

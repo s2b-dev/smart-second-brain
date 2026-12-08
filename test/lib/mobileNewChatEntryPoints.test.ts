@@ -106,7 +106,7 @@ describe("installMobileNewChatEntryPoints", () => {
 		expect(refreshBarMenus).toHaveBeenCalledTimes(2);
 	});
 
-	it("cleanup leaves a later wrapper in place", () => {
+	it("cleanup leaves a later wrapper in place but stops adding the item", () => {
 		const { app, navbar } = fakeMobileApp();
 		const cleanup = installMobileNewChatEntryPoints(app, { title: "New chat", onNewChat: vi.fn() });
 		const ours = navbar.createNewMenu;
@@ -117,6 +117,8 @@ describe("installMobileNewChatEntryPoints", () => {
 
 		cleanup();
 		expect(navbar.createNewMenu).toBe(theirs);
+		// Theirs still calls ours, which must no longer add the item.
+		expect(items(navbar.createNewMenu()).map((i) => i.title)).toEqual(["New note", "New tab"]);
 	});
 
 	it("does nothing on desktop, where the mobile internals are null", () => {
