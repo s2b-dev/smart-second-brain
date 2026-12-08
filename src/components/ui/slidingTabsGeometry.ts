@@ -48,3 +48,47 @@ export function sameGeometry(a: IndicatorGeometry, b: IndicatorGeometry): boolea
 	const eq = (x: number, y: number) => Math.abs(x - y) < 0.01;
 	return eq(a.left, b.left) && eq(a.top, b.top) && eq(a.width, b.width) && eq(a.height, b.height);
 }
+
+/** Linear interpolation between two geometries; `p` 0 gives `from`, 1 gives `to`. */
+export function lerpGeometry(from: IndicatorGeometry, to: IndicatorGeometry, p: number): IndicatorGeometry {
+	const mix = (a: number, b: number) => a + (b - a) * p;
+	return {
+		left: mix(from.left, to.left),
+		top: mix(from.top, to.top),
+		width: mix(from.width, to.width),
+		height: mix(from.height, to.height),
+	};
+}
+
+/**
+ * The CSS `cubic-bezier(x1, y1, x2, y2)` timing function as a JS easing, so a
+ * frame-driven animation can follow the same curve as a CSS transition beside it.
+ * Solves x(t) = progress by Newton's method with a bisection fallback.
+ */
+export function cubicBezier(x1: number, y1: number, x2: number, y2: number): (progress: number) => number {
+	const coord = (a: number, b: number, t: number) => ((1 - 3 * b + 3 * a) * t + (3 * b - 6 * a)) * t * t + 3 * a * t;
+	const slopeX = (t: number) => 3 * (1 - 3 * x2 + 3 * x1) * t * t + 2 * (3 * x2 - 6 * x1) * t + 3 * x1;
+	return (progress) => {
+		if (progress <= 0) return 0;
+		if (progress >= 1) return 1;
+		let t = progress;
+		for (let i = 0; i < 8; i++) {
+			const err = coord(x1, x2, t) - progress;
+			if (Math.abs(err) < 1e-6) return coord(y1, y2, t);
+			const slope = slopeX(t);
+			if (Math.abs(slope) < 1e-6) break;
+			t -= err / slope;
+		}
+		let lo = 0;
+		let hi = 1;
+		t = progress;
+		for (let i = 0; i < 40; i++) {
+			const x = coord(x1, x2, t);
+			if (Math.abs(x - progress) < 1e-6) break;
+			if (x < progress) lo = t;
+			else hi = t;
+			t = (lo + hi) / 2;
+		}
+		return coord(y1, y2, t);
+	};
+}
