@@ -1,5 +1,5 @@
 /**
- * The plugin's side of LangChain's human-in-the-loop middleware, in `per_call` mode:
+ * The plugin's human-in-the-loop pause (`pauseForUser.ts`), one interrupt per call:
  * a gated tool call pauses the run before it executes, the pause is stored in the
  * thread's checkpoint, and the run continues once the user's decision is sent back with
  * `Command({ resume })`. Nothing about a paused call lives in memory, so it survives a

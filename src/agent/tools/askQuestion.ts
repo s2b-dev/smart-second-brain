@@ -42,7 +42,7 @@ const askQuestionSchema = z.object({
 
 /**
  * Lets the agent stop mid-turn and ask the user. The tool body never runs in a chat: the
- * human-in-the-loop middleware (see `toolInterrupts.ts`) pauses every call to a tool
+ * pause middleware (see `pauseForUser.ts`) pauses every call to a tool
  * marked {@link PAUSES_FOR_USER} before it executes, and the user's answer is written as
  * the tool result. The body only answers for a run with no one to ask.
  */

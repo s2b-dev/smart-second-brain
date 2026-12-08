@@ -5,13 +5,7 @@ import type { RunnableConfig } from "@langchain/core/runnables";
 import { AsyncLocalStorageProviderSingleton } from "@langchain/core/singletons";
 import type { BaseCheckpointSaver, CheckpointTuple } from "@langchain/langgraph";
 import { Command, MemorySaver } from "@langchain/langgraph";
-import {
-	type ReactAgent,
-	createAgent,
-	humanInTheLoopMiddleware,
-	modelRefusalMiddleware,
-	summarizationMiddleware,
-} from "langchain";
+import { type ReactAgent, createAgent, modelRefusalMiddleware, summarizationMiddleware } from "langchain";
 import { createSubAgentMiddleware } from "deepagents/browser";
 import { Notice, TFile } from "obsidian";
 
@@ -46,6 +40,7 @@ import {
 	parseToolInterrupts,
 	toolsPausingForUser,
 } from "./toolInterrupts";
+import { createPauseForUserMiddleware } from "./pauseForUser";
 import {
 	MESSAGES_CHANNEL,
 	type ReplayNode,
@@ -680,7 +675,7 @@ export class Agent {
 					// provider's explanation (see `extractErrorMessage`).
 					modelRefusalMiddleware(),
 					...this.buildSubAgentMiddleware(selectedModel, subAgents, tools),
-					...this.buildHumanInTheLoopMiddleware(tools),
+					...this.buildPauseForUserMiddleware(tools),
 					// Last, so it wraps the model call closest to the provider and sees
 					// the request after summarization has rewritten the history.
 					createPromptCachingMiddleware(),
@@ -703,27 +698,18 @@ export class Agent {
 
 	/**
 	 * Pauses every call to a tool marked as waiting for the user (`ask_question`) before
-	 * it runs. `per_call` mode raises one interrupt per call, carrying the model's
-	 * tool-call id, and lets the other calls of the same step run meanwhile. The only
-	 * decision offered is `respond`: the user's answer is the tool result.
+	 * it runs: one interrupt per call, carrying the model's tool-call id, while the other
+	 * calls of the same step run meanwhile. The user's answer is the tool result. Our own
+	 * middleware rather than LangChain's `humanInTheLoopMiddleware`, whose pause needs an
+	 * ambient AsyncLocalStorage context that mobile and some desktops lose (#602; see
+	 * `pauseForUser.ts`).
 	 *
 	 * Top-level only by construction: subagents are built without this middleware and
 	 * without those tools (see `buildToolsForAgent`).
 	 */
-	private buildHumanInTheLoopMiddleware(tools: readonly unknown[]): unknown[] {
+	private buildPauseForUserMiddleware(tools: readonly unknown[]): unknown[] {
 		const names = toolsPausingForUser(tools);
-		if (names.length === 0) return [];
-		return [
-			humanInTheLoopMiddleware({
-				interruptMode: "per_call",
-				interruptOn: Object.fromEntries(
-					names.map((name) => [
-						name,
-						{ allowedDecisions: ["respond" as const], description: "Waiting for the user's answer." },
-					]),
-				),
-			}),
-		];
+		return names.length === 0 ? [] : [createPauseForUserMiddleware(names)];
 	}
 
 	private buildSummarizationMiddleware(
