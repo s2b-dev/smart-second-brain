@@ -20,6 +20,14 @@ with nothing else gets only the lede. Lead each bullet with a bold summary,
 prefixed with the area when it helps (`**Chat: …**`). PR references like
 `(#505)` become links in the plugin.
 
+Credit people outside the maintainers in two ways. Someone who wrote the code
+gets `by @user` on the bullet (`(#553, by @lxsm)`). Someone whose report moved a
+fix along (a stack trace, a crash dump, a repro, a recording, or a pointer to
+the cause) gets a closing `**Thanks**` line after the last section, naming what
+their report did and its issue (`**Thanks** to @user, whose crash dump in #481
+…`). Check every issue the release's PRs closed. A bare "it's broken" report or
+a feature request is not credited.
+
 ## 2.8.0 (2026-12-08)
 
 A diagnostics report for bug reports, and a fix for questions from the agent.
@@ -32,6 +40,8 @@ A diagnostics report for bug reports, and a fix for questions from the agent.
 
 ### Fixes
 - **Chat: questions from the agent no longer fail.** On mobile and some Windows desktops, a turn where the agent asked you a question could end with "Called interrupt() outside the context of a graph" instead of showing the question (#603).
+
+**Thanks** to @jesseqinjia, whose console output in #602 pinned the failure to the pause behind the agent's questions.
 
 ## 2.7.2 (2026-11-27)
 
@@ -137,6 +147,8 @@ Excalidraw drawings display again while Smart Second Brain is enabled.
 ### Fixes
 - **Excalidraw drawings no longer go blank.** A generic style rule in the plugin's stylesheet moved Excalidraw's drawing canvas out of place, so drawings looked empty until the plugin was disabled. The plugin no longer ships that rule or similar unused ones that could affect other plugins (#559).
 
+**Thanks** to @ggrant2001, whose screen recording in #558 made the Excalidraw clash quick to find.
+
 ## 2.4.0 (2026-11-16)
 
 You choose which files have their contents indexed, web search gains a second keyless provider, and long chats keep their older history when they are summarized.
@@ -157,7 +169,7 @@ You choose which files have their contents indexed, web search gains a second ke
 - **Search: Excalidraw drawings are no longer re-embedded on every autosave.** Drawings are re-indexed once you stop drawing, and blank drawings are skipped (#549).
 - **Search: embedding no longer times out on shared endpoints.** Embedding requests are capped in size, and a rate limit pauses indexing with a single notice instead of one per note (#553, by @lxsm).
 
-**Thanks** to @KGKallasmaa for the Keenable provider and @lxsm for the embedding fix.
+**Thanks** to @KGKallasmaa for the Keenable provider, @lxsm for the embedding fix, @jibedoubleve, whose #542 pinned the overwritten context window to its exact cause, and @mn9wd69784-lgtm, whose #541 tied Excalidraw's missing strokes to the file watcher.
 
 ## 2.3.0 (2026-09-28)
 
@@ -228,7 +240,7 @@ Stability release for the Obsidian 1.13 installer (Electron 43) and for long cha
 ### Models
 - **Model lookup no longer fuzzy-matches** against models.dev (#486).
 
-**Thanks** to @RoiArthurB, whose crash dump in #481 pinned the renderer crash to Electron 43's Node 24, to @dingsmart (#478) and @samuelueluel for the Windows and Fedora reports that confirmed it was installer-wide, to @Paxassin for the exact `AbortSignal` error in #472, and to @Direct-Launch for diagnosing and fixing #482 in #483 and #484.
+**Thanks** to @RoiArthurB, whose crash dump in #481 pinned the renderer crash to Electron 43's Node 24, to @dingsmart (#478) and @samuelueluel for the Windows and Fedora reports that confirmed it was installer-wide, to @Paxassin for the exact `AbortSignal` error in #472, to @Direct-Launch for diagnosing and fixing #482 in #483 and #484, and to @psxvoid, whose #485 traced stalled indexing to Excalidraw notes overflowing the embedding context.
 
 ## 2.1.0 (2026-09-11)
 
