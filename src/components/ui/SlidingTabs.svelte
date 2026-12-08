@@ -11,6 +11,7 @@ export interface SlidingTab<Id extends string> {
 import { Tabs } from "bits-ui";
 import type { Snippet } from "svelte";
 import { icon as iconAction } from "../../utils/utils";
+import { computeIndicatorGeometry, sameGeometry } from "./slidingTabsGeometry";
 
 interface Props {
 	/** Bindable active tab id. */
@@ -62,49 +63,61 @@ let indicator = $state<{ left: number; top: number; width: number; height: numbe
 // switches (which happen later) glide.
 let animate = $state(false);
 
-function measure() {
+/** Re-measures the active tab; returns true when the pill had to move. */
+function measure(): boolean {
 	const active = triggerEls.get(value);
-	if (!listEl || !active) return;
-	const listRect = listEl.getBoundingClientRect();
-	const rect = active.getBoundingClientRect();
-	if (rect.width === 0) return; // not laid out yet
-	const left = rect.left - listRect.left + listEl.scrollLeft;
-	// Track vertical offset too, so the pill follows the active tab when the strip
-	// wraps to multiple rows (otherwise it stays pinned to row 1 at the tab's x).
-	const top = rect.top - listRect.top + listEl.scrollTop;
-	const width = rect.width;
-	const height = rect.height;
+	if (!listEl || !active) return false;
+	const geometry = computeIndicatorGeometry(listEl.getBoundingClientRect(), active.getBoundingClientRect(), {
+		width: listEl.offsetWidth,
+		height: listEl.offsetHeight,
+		scrollLeft: listEl.scrollLeft,
+		scrollTop: listEl.scrollTop,
+	});
+	if (!geometry) return false; // not laid out yet
 	// Only write when geometry actually changed — writing an equal value still
 	// counts as a state change to Svelte and can retrigger dependent effects,
 	// producing an effect_update_depth_exceeded loop.
-	if (
-		indicator.ready &&
-		indicator.left === left &&
-		indicator.top === top &&
-		indicator.width === width &&
-		indicator.height === height
-	)
-		return;
-	indicator = { left, top, width, height, ready: true };
+	if (indicator.ready && sameGeometry(indicator, geometry)) return false;
+	indicator = { ...geometry, ready: true };
+	return true;
 }
 
-// Re-measure whenever the active tab changes or the tab set changes. The measure
-// is retried across a few frames until it succeeds, because the tab strip may be
-// mounted while still hidden/unsized (Obsidian shows settings tabs lazily), so the
-// first frame's getBoundingClientRect can report 0 width.
+// How long (in frames) the active tab's geometry must hold still before the
+// per-frame re-measure stops, and the hard cap on how long it may run.
+const SETTLE_FRAMES = 8;
+const MAX_FRAMES = 90;
+
+// Re-measure whenever the active tab changes or the tab set changes, then keep
+// re-measuring every frame until the geometry has settled. One measure is not
+// enough: the strip may be mounted while still hidden/unsized (Obsidian shows
+// settings tabs lazily), and on phones (`collapseInactiveOnPhone`) a switch
+// animates the old tab's label closed and the new one's open, so the active
+// trigger keeps moving and growing for ~240ms. Before, only the ResizeObserver
+// below tracked that motion, and on iOS the pill was seen stuck where an early
+// frame measured it: one icon-slot off, at a collapsed tab's width (#613).
 $effect(() => {
 	void value;
 	void tabs.length;
 	let frames = 0;
+	let still = 0;
 	let raf = 0;
 	const tick = () => {
-		measure();
-		// indicator.ready flips true on the first successful (non-zero) measure.
-		if (indicator.ready || frames++ > 30) return;
+		still = measure() || !indicator.ready ? 0 : still + 1;
+		if (still >= SETTLE_FRAMES || frames++ > MAX_FRAMES) return;
 		raf = window.requestAnimationFrame(tick);
 	};
 	raf = window.requestAnimationFrame(tick);
 	return () => cancelAnimationFrame(raf);
+});
+
+// A label transition ending is the moment the active tab reaches its final size
+// and position; measure once more then, whatever the frame loop saw.
+$effect(() => {
+	const el = listEl;
+	if (!el) return;
+	const onTransitionEnd = () => measure();
+	el.addEventListener("transitionend", onTransitionEnd);
+	return () => el.removeEventListener("transitionend", onTransitionEnd);
 });
 
 // Enable transitions one frame after the pill is first placed, so the initial
@@ -123,7 +136,9 @@ $effect(() => {
 // reflow. Triggers register/unregister into it via the {@attach} below.
 let resizeObserver: ResizeObserver | undefined;
 $effect(() => {
-	const ro = new ResizeObserver(() => measure());
+	const ro = new ResizeObserver(() => {
+		measure();
+	});
 	resizeObserver = ro;
 	if (listEl) ro.observe(listEl);
 	for (const el of triggerEls.values()) ro.observe(el);
@@ -139,7 +154,7 @@ $effect(() => {
 function registerTrigger(node: HTMLElement, id: T) {
 	triggerEls.set(id, node);
 	resizeObserver?.observe(node);
-	window.requestAnimationFrame(measure);
+	window.requestAnimationFrame(() => measure());
 	return () => {
 		triggerEls.delete(id);
 		resizeObserver?.unobserve(node);
