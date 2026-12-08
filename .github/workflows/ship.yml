@@ -25,15 +25,18 @@ on:
                 description: PR to merge first (optional; empty releases main as it is)
                 required: false
 
-concurrency:
-    group: ship-stable-release
-    cancel-in-progress: false
-
 permissions:
     contents: read
 
 jobs:
     release:
+        # Job-level, not workflow-level: GitHub keeps one PENDING run per group and a
+        # newer one replaces it, so a workflow-level group let any unrelated comment
+        # (whose run this job's `if` then skips) cancel a legitimate run still queued.
+        # A job skipped by its `if` never enters the group.
+        concurrency:
+            group: ship-stable-release
+            cancel-in-progress: false
         # A cheap pre-filter so drive-by comments don't start runs; the real gate is
         # the org-membership check in pipeline-auth.
         if: >-

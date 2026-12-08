@@ -30,10 +30,6 @@ on:
                 description: PR number (an auto/issue-<n> branch)
                 required: true
 
-concurrency:
-    group: agent-pr-${{ github.event.issue.number || github.event.pull_request.number || inputs.pr }}
-    cancel-in-progress: false
-
 permissions:
     contents: read
 
@@ -45,6 +41,13 @@ env:
 
 jobs:
     review:
+        # Job-level, not workflow-level: GitHub keeps one PENDING run per group and a
+        # newer one replaces it, so a workflow-level group let any unrelated comment
+        # (whose run this job's `if` then skips) cancel a legitimate run still queued.
+        # A job skipped by its `if` never enters the group.
+        concurrency:
+            group: agent-pr-${{ github.event.issue.number || github.event.pull_request.number || inputs.pr }}
+            cancel-in-progress: false
         # Cheap pre-filters; pipeline-auth then checks a human trigger's org membership.
         # `/release` comments belong to ship.yml.
         if: >-
