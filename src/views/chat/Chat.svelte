@@ -58,6 +58,15 @@ $effect(() => {
 	input?.focusEditor();
 });
 
+// Explicit focus requests (ChatView.focusComposer), e.g. from "New chat".
+let handledFocusRequest = 0;
+$effect(() => {
+	const request = threadPathStore.focusRequest;
+	if (request === handledFocusRequest || !input || registry?.isLoadingSession) return;
+	handledFocusRequest = request;
+	input.focusEditor();
+});
+
 function handleRootDragEnter(event: DragEvent) {
 	input?.handleDragEnter(event);
 }
