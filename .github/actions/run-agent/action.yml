@@ -56,6 +56,7 @@ runs:
               args=(--print --model "$MODEL" --max-turns "$MAX_TURNS" --dangerously-skip-permissions)
               for dir in $ADD_DIRS; do args+=(--add-dir "$dir"); done
               set -o pipefail
-              claude "${args[@]}" "$PROMPT" | tee agent-final-message.txt
+              # `--`: --add-dir takes several values and would swallow the prompt (2.8.0 site job).
+              claude "${args[@]}" -- "$PROMPT" | tee agent-final-message.txt
               { echo "### Agent's final message"; echo; cat agent-final-message.txt; } >> "$GITHUB_STEP_SUMMARY"
               rm -f agent-final-message.txt
