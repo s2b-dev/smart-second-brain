@@ -42,6 +42,13 @@
 	"folder_suggest": {
 		"placeholder": "搜索文件夹…"
 	},
+	"diagnostics": {
+		"title": "诊断信息",
+		"check_private": "公开发布前，请检查其中是否有隐私内容（错误消息可能包含笔记路径）。",
+		"copy": "复制",
+		"copied": "诊断信息已复制到剪贴板。",
+		"copy_failed": "无法复制到剪贴板。"
+	},
 	"indexing_report": {
 		"title": "索引报告",
 		"loading": "正在加载报告…",

@@ -42,6 +42,13 @@
 	"folder_suggest": {
 		"placeholder": "Buscar carpetas..."
 	},
+	"diagnostics": {
+		"title": "Diagnóstico",
+		"check_private": "Revisa que no contenga nada privado (los mensajes de error pueden incluir rutas de notas) antes de publicarlo.",
+		"copy": "Copiar",
+		"copied": "Diagnóstico copiado al portapapeles.",
+		"copy_failed": "No se pudo copiar al portapapeles."
+	},
 	"indexing_report": {
 		"title": "Informe de indexación",
 		"loading": "Cargando informe...",

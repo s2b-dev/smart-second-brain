@@ -133,8 +133,12 @@
 			"title": "Nettoyer les données du plugin",
 			"description": "Supprimer les paramètres du plugin et les données d’index générées ? Les secrets, les fichiers de compétences et les fichiers de chat de votre coffre seront conservés."
 		},
-		"verbose": "Journalisation dans la console développeur",
-		"verbose_desc": "Activer la journalisation détaillée dans la console développeur.",
+		"verbose": "Journalisation détaillée",
+		"verbose_desc": "Écrit une sortie de débogage détaillée, y compris des résumés des requêtes de chat, dans la console développeur. Ne l’activez que si on vous le demande pour déboguer un problème, puis désactivez-la ensuite. Les avertissements et les erreurs sont journalisés dans tous les cas et apparaissent dans « Copier les diagnostics ».",
+		"copy_diagnostics": "Copier les diagnostics",
+		"copy_diagnostics_desc": "Affiche un rapport sur votre configuration et les erreurs récentes, à coller dans un rapport de bug. Sans clés d’API, points de terminaison ni contenu de notes.",
+		"copy_diagnostics_label": "Afficher le diagnostic",
+		"diagnostics_failed": "Impossible de générer le rapport de diagnostic. Consultez la console pour plus de détails.",
 		"cleared": "Données du plugin supprimées.",
 		"cleared_partial": "Données du plugin supprimées, mais les vecteurs stockés pour {indexes} n’ont pas pu être supprimés. Consultez la console pour plus de détails.",
 		"clear_failed": "Échec du nettoyage des données du plugin"

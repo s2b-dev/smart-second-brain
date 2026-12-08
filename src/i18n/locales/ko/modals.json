@@ -42,6 +42,13 @@
 	"folder_suggest": {
 		"placeholder": "폴더 검색..."
 	},
+	"diagnostics": {
+		"title": "진단 정보",
+		"check_private": "공개적으로 게시하기 전에 개인 정보가 없는지 확인하세요(오류 메시지에 노트 경로가 포함될 수 있습니다).",
+		"copy": "복사",
+		"copied": "진단 정보를 클립보드에 복사했습니다.",
+		"copy_failed": "클립보드에 복사할 수 없습니다."
+	},
 	"indexing_report": {
 		"title": "색인 보고서",
 		"loading": "보고서 불러오는 중...",

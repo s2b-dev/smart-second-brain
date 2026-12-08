@@ -42,6 +42,13 @@
 	"folder_suggest": {
 		"placeholder": "Klasörlerde ara..."
 	},
+	"diagnostics": {
+		"title": "Tanılama",
+		"check_private": "Herkese açık paylaşmadan önce gizli bir şey içerip içermediğini kontrol edin (hata mesajları not yolları içerebilir).",
+		"copy": "Kopyala",
+		"copied": "Tanılama panoya kopyalandı.",
+		"copy_failed": "Panoya kopyalanamadı."
+	},
 	"indexing_report": {
 		"title": "Dizinleme raporu",
 		"loading": "Rapor yükleniyor...",

@@ -42,6 +42,13 @@
 	"folder_suggest": {
 		"placeholder": "Išči mape ..."
 	},
+	"diagnostics": {
+		"title": "Diagnostika",
+		"check_private": "Pred javno objavo preverite, ali vsebuje kaj zasebnega (sporočila o napakah lahko vsebujejo poti zapiskov).",
+		"copy": "Kopiraj",
+		"copied": "Diagnostika je kopirana v odložišče.",
+		"copy_failed": "Kopiranje v odložišče ni uspelo."
+	},
 	"indexing_report": {
 		"title": "Poročilo o indeksiranju",
 		"loading": "Nalaganje poročila ...",

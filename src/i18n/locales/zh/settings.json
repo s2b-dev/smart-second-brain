@@ -131,8 +131,12 @@
 			"title": "清理插件数据",
 			"description": "要删除插件设置和生成的索引数据吗？密钥、技能文件以及仓库中的对话文件会被保留。"
 		},
-		"verbose": "开发者控制台日志",
-		"verbose_desc": "在开发者控制台中启用详细日志。",
+		"verbose": "详细日志",
+		"verbose_desc": "将详细的调试输出（包括聊天请求的摘要）写入开发者控制台。仅在调试问题时被要求的情况下开启，之后请再关闭。警告和错误无论如何都会被记录，并显示在“复制诊断信息”中。",
+		"copy_diagnostics": "复制诊断信息",
+		"copy_diagnostics_desc": "显示你的配置和最近错误的报告，便于粘贴到错误报告中。不包含 API 密钥、端点或笔记内容。",
+		"copy_diagnostics_label": "显示诊断信息",
+		"diagnostics_failed": "无法生成诊断报告。详情请查看控制台。",
 		"cleared": "插件数据已清理。",
 		"cleared_partial": "插件数据已清理，但无法删除 {indexes} 的已存储向量。详情请查看控制台。",
 		"clear_failed": "清理插件数据失败"

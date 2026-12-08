@@ -133,8 +133,12 @@
 			"title": "Limpar dados do plugin",
 			"description": "Excluir as configurações do plugin e os dados de índice gerados? Segredos, arquivos de habilidades e arquivos de chat dentro do seu cofre serão mantidos."
 		},
-		"verbose": "Registro no Console do desenvolvedor",
-		"verbose_desc": "Ativar o registro detalhado no Console do desenvolvedor.",
+		"verbose": "Registro detalhado",
+		"verbose_desc": "Grava saída de depuração detalhada, incluindo resumos das solicitações de chat, no Console do desenvolvedor. Ative somente quando solicitado durante a depuração de um problema e desative depois. Avisos e erros são registrados de qualquer forma e aparecem em “Copiar diagnóstico”.",
+		"copy_diagnostics": "Copiar diagnóstico",
+		"copy_diagnostics_desc": "Mostra um relatório da sua configuração e dos erros recentes para colar em um relatório de bug. Sem chaves de API, endpoints ou conteúdo de notas.",
+		"copy_diagnostics_label": "Mostrar diagnóstico",
+		"diagnostics_failed": "Não foi possível gerar o relatório de diagnóstico. Veja o console para detalhes.",
 		"cleared": "Dados do plugin limpos.",
 		"cleared_partial": "Dados do plugin limpos, mas os vetores armazenados de {indexes} não puderam ser excluídos. Veja o console para mais detalhes.",
 		"clear_failed": "Falha ao limpar os dados do plugin"

@@ -11,12 +11,24 @@ import { ConfirmModal } from "../../components/modal/ConfirmModal";
 import DocsLink from "../../components/ui/DocsLink.svelte";
 import ExternalLinkButton from "../../components/ui/ExternalLinkButton.svelte";
 import { Logger } from "../../utils/logging";
+import { buildDiagnosticsReport } from "../../utils/diagnostics";
+import { DiagnosticsModal } from "../../components/modal/DiagnosticsModal";
+import { collectDiagnostics } from "./collectDiagnostics";
 
 const pluginData = getData();
 const plugin = getPlugin();
 const githubIssuesListUrl =
 	"https://github.com/s2b-dev/smart-second-brain/issues?q=is%3Aissue%20state%3Aopen%20label%3Abug";
 const githubIssuesNewUrl = "https://github.com/s2b-dev/smart-second-brain/issues/new/choose";
+
+function handleCopyDiagnostics() {
+	try {
+		new DiagnosticsModal(plugin.app, buildDiagnosticsReport(collectDiagnostics(plugin))).open();
+	} catch (error) {
+		Logger.error("[Troubleshooting] Failed to build diagnostics:", error);
+		new Notice(t("settings.troubleshooting.diagnostics_failed"));
+	}
+}
 
 async function handleCleanupPluginData() {
 	const modal = new ConfirmModal(
@@ -57,6 +69,16 @@ async function handleCleanupPluginData() {
 
 <!-- Diagnostics -->
 <SettingGroup heading={t("settings.troubleshooting.diagnostics_heading")}>
+  <SettingItem
+    name={t("settings.troubleshooting.copy_diagnostics")}
+    desc={t("settings.troubleshooting.copy_diagnostics_desc")}
+  >
+    <Button
+      buttonText={t("settings.troubleshooting.copy_diagnostics_label")}
+      onClick={handleCopyDiagnostics}
+    />
+  </SettingItem>
+
   <SettingItem name={t("settings.troubleshooting.verbose")} desc={t("settings.troubleshooting.verbose_desc")}>
     <Toggle
       checked={pluginData.isVerbose}

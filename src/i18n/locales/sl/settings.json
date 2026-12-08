@@ -134,8 +134,12 @@
 			"title": "Počisti podatke vtičnika",
 			"description": "Želite izbrisati nastavitve vtičnika in ustvarjene podatke indeksa? Skrivnosti, datoteke veščin in datoteke klepetov v vašem sefu bodo ohranjene."
 		},
-		"verbose": "Beleženje v konzoli za razvijalce",
-		"verbose_desc": "Omogoči podrobno beleženje v konzoli za razvijalce.",
+		"verbose": "Podrobno beleženje",
+		"verbose_desc": "Zapisuje podroben izhod za odpravljanje napak, vključno s povzetki zahtev klepeta, v konzolo za razvijalce. Vklopite ga le, ko vas za to prosijo pri odpravljanju težave, in ga nato znova izklopite. Opozorila in napake se beležijo v vsakem primeru in so prikazani v »Kopiraj diagnostiko«.",
+		"copy_diagnostics": "Kopiraj diagnostiko",
+		"copy_diagnostics_desc": "Prikaže poročilo o vaši nastavitvi in nedavnih napakah, ki ga prilepite v poročilo o napaki. Brez ključev API, končnih točk ali vsebine zapiskov.",
+		"copy_diagnostics_label": "Prikaži diagnostiko",
+		"diagnostics_failed": "Diagnostičnega poročila ni bilo mogoče ustvariti. Podrobnosti so v konzoli.",
 		"cleared": "Podatki vtičnika so počiščeni.",
 		"cleared_partial": "Podatki vtičnika so počiščeni, vendar shranjenih vektorjev za {indexes} ni bilo mogoče izbrisati. Podrobnosti so v konzoli.",
 		"clear_failed": "Čiščenje podatkov vtičnika ni uspelo"
