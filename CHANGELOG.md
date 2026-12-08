@@ -20,6 +20,11 @@ with nothing else gets only the lede. Lead each bullet with a bold summary,
 prefixed with the area when it helps (`**Chat: …**`). PR references like
 `(#505)` become links in the plugin.
 
+Credit people outside the maintainers on the bullet for the change they led
+to: `by @user` for whoever wrote the code (`(#553, by @lxsm)`), and a thanks
+to whoever opened an issue the change closed, bug report or feature request
+(`(#603, thanks to @user for #602)`).
+
 ## 2.8.0 (2026-12-08)
 
 A diagnostics report for bug reports, and a fix for questions from the agent.
@@ -31,7 +36,7 @@ A diagnostics report for bug reports, and a fix for questions from the agent.
 - **Settings: clearer verbose logging.** The developer console setting is now called **Verbose logging** and explains when to turn it on; warnings and errors are recorded either way (#607).
 
 ### Fixes
-- **Chat: questions from the agent no longer fail.** On mobile and some Windows desktops, a turn where the agent asked you a question could end with "Called interrupt() outside the context of a graph" instead of showing the question (#603).
+- **Chat: questions from the agent no longer fail.** On mobile and some Windows desktops, a turn where the agent asked you a question could end with "Called interrupt() outside the context of a graph" instead of showing the question (#603, thanks to @jesseqinjia for #602).
 
 ## 2.7.2 (2026-11-27)
 
@@ -113,7 +118,7 @@ Your agent now knows how your vault is organized, so new notes land in the right
 The plugin loads on iPhone and iPad again.
 
 ### Fixes
-- **Mobile: the plugin failed to load on iOS and iPadOS.** Since 2.4.3, turning the plugin on did nothing on iPhone and iPad, even in a new vault. A library added in that release needed a Node feature that Obsidian's mobile app doesn't have. The plugin now loads normally on mobile; desktop was never affected (#563, #564).
+- **Mobile: the plugin failed to load on iOS and iPadOS.** Since 2.4.3, turning the plugin on did nothing on iPhone and iPad, even in a new vault. A library added in that release needed a Node feature that Obsidian's mobile app doesn't have. The plugin now loads normally on mobile; desktop was never affected (#564, thanks to @caibaozicaz-wq for #563).
 
 ## 2.4.3 (2026-11-17)
 
@@ -127,7 +132,7 @@ Long chats open faster and use less memory.
 Indexing with a local embedding server no longer stops on long notes, and the plugin's styles can no longer affect other plugins.
 
 ### Fixes
-- **Indexing: local embedding servers no longer time out.** With a slower local server (such as a small model on oMLX), indexing often stopped with "embedding provider is not reachable" even though the server was running. Long notes are now split into smaller pieces, a request that times out is retried in smaller parts instead of resent whole, and large requests get more time. Notes that were indexed before keep their old pieces until you edit them or rebuild the index (#561).
+- **Indexing: local embedding servers no longer time out.** With a slower local server (such as a small model on oMLX), indexing often stopped with "embedding provider is not reachable" even though the server was running. Long notes are now split into smaller pieces, a request that times out is retried in smaller parts instead of resent whole, and large requests get more time. Notes that were indexed before keep their old pieces until you edit them or rebuild the index (#561, thanks to @zombiemaker for #543, #544).
 - **Styles: the plugin's styles stay inside its own views.** Every style rule the plugin ships is now scoped to the plugin's own elements, so none can change how another plugin or Obsidian's own views look. On phones, this also stops the plugin enlarging the buttons in Obsidian's core graph view (#560).
 
 ## 2.4.1 (2026-11-17)
@@ -135,7 +140,7 @@ Indexing with a local embedding server no longer stops on long notes, and the pl
 Excalidraw drawings display again while Smart Second Brain is enabled.
 
 ### Fixes
-- **Excalidraw drawings no longer go blank.** A generic style rule in the plugin's stylesheet moved Excalidraw's drawing canvas out of place, so drawings looked empty until the plugin was disabled. The plugin no longer ships that rule or similar unused ones that could affect other plugins (#559).
+- **Excalidraw drawings no longer go blank.** A generic style rule in the plugin's stylesheet moved Excalidraw's drawing canvas out of place, so drawings looked empty until the plugin was disabled. The plugin no longer ships that rule or similar unused ones that could affect other plugins (#559, thanks to @ggrant2001 for #558).
 
 ## 2.4.0 (2026-11-16)
 
@@ -152,9 +157,9 @@ You choose which files have their contents indexed, web search gains a second ke
 
 ### Fixes
 - **Chat: summarizing a long chat no longer drops older history.** The summary now covers everything it replaces. A failed or empty summary is rejected, and repeated failures show a notice (#548).
-- **Agents: re-picking the same model keeps your context window** instead of resetting it to the provider's value (#547).
+- **Agents: re-picking the same model keeps your context window** instead of resetting it to the provider's value (#547, thanks to @jibedoubleve for #542).
 - **Settings: changes from another device are picked up.** When Obsidian Sync or a hand edit changes the plugin's settings file while Obsidian runs, the plugin reloads it instead of overwriting it on the next save (#556).
-- **Search: Excalidraw drawings are no longer re-embedded on every autosave.** Drawings are re-indexed once you stop drawing, and blank drawings are skipped (#549).
+- **Search: Excalidraw drawings are no longer re-embedded on every autosave.** Drawings are re-indexed once you stop drawing, and blank drawings are skipped (#549, thanks to @mn9wd69784-lgtm for #541).
 - **Search: embedding no longer times out on shared endpoints.** Embedding requests are capped in size, and a rate limit pauses indexing with a single notice instead of one per note (#553, by @lxsm).
 
 **Thanks** to @KGKallasmaa for the Keenable provider and @lxsm for the embedding fix.
@@ -218,7 +223,7 @@ Stability release for the Obsidian 1.13 installer (Electron 43) and for long cha
 - **`.chat` files shrink dramatically** (#483, by @Direct-Launch). Runtime callbacks were being persisted into every checkpoint; one 66 MB chat dropped to about 90 KB. Existing files shrink the next time they are saved.
 
 ### Search and indexing
-- **Ollama embedding errors stop retrying for minutes** and chunks are sized to the server's `num_ctx` (#487).
+- **Ollama embedding errors stop retrying for minutes** and chunks are sized to the server's `num_ctx` (#487, thanks to @psxvoid for #485).
 - **Fresh index builds no longer race startup validation**, and the id counter survives a missing metadata record (#491, #493).
 - **Note counts stay current** during and after interrupted builds (#490).
 - **Stale-note detection on both indexers**, no dropped edits during builds, lighter search hits (#495, #497).
