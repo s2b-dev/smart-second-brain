@@ -33,12 +33,14 @@ jobs:
             # it for its "What's new" tab, and its `## <tag> (date)` section becomes the
             # release body here. A stable tag without a section fails before the
             # build, since that version would otherwise ship with nothing to show
-            # after an update. Pre-release tags (`2.3.0-beta.1`) need none.
+            # after an update. Pre-release tags (`2.3.0-beta.1`) need none: their notes
+            # are the tagged commit's message body (scripts/ci/cut-beta.sh writes one
+            # naming the PR the beta was cut from), empty if it has none.
             - name: Extract release notes
               run: |
                   tag="${GITHUB_REF#refs/tags/}"
                   if [[ "$tag" == *-* ]]; then
-                    : > release-notes.md
+                    git log -1 --format=%b "$GITHUB_SHA" > release-notes.md
                   else
                     # Same heading shape the plugin's parser accepts (utils/releaseNotes.ts), so a
                     # mistyped date fails here instead of shipping notes the plugin can't find.
@@ -112,9 +114,19 @@ jobs:
                   count=$(jq -s length <<<"$matches")
 
                   if [ "$count" -eq 0 ]; then
+                    # A pre-release is published straight away (never Latest), so BRAT
+                    # testers can install it without a hand-publish step; BRAT cannot see
+                    # drafts. A stable release stays a draft until it is published, by
+                    # hand or by ship.yml.
+                    if [[ "$tag" == *-* ]]; then
+                      mode=(--prerelease --latest=false)
+                    else
+                      mode=(--draft)
+                    fi
                     gh release create "$tag" \
                       --title="$tag" \
-                      --draft \
+                      "${mode[@]}" \
+                      --verify-tag \
                       --notes-file release-notes.md \
                       "${assets[@]}"
                   elif [ "$count" -gt 1 ]; then

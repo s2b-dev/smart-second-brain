@@ -70,8 +70,9 @@ minimal — pitch, install, development setup, links. Do not add feature lists,
 provider tables, or FAQ content back into it; that duplication is what caused
 the README to drift out of date.
 
-**Before cutting a release**, refresh the site's enumerable facts — it is not
-automated. The checklist lives in `../site/CLAUDE.md` under "Before a plugin
+**Before cutting a release**, refresh the site's enumerable facts. A release shipped
+through the agent pipeline (`ship.yml`, below) has an agent do this in a site PR; a
+release cut by hand still needs it done by hand. The checklist lives in `../site/CLAUDE.md` under "Before a plugin
 release" and covers the provider list, bundled skills, built-in tools,
 `minAppVersion`, and platform support. Changing `PROVIDER_TEMPLATES`,
 `BUILT_IN_TOOL_IDS`, `src/skills/defaults/`, or `manifest.json` means the site
@@ -114,6 +115,16 @@ setting row wanting something that *looks* like a button, and matches Obsidian's
 button metrics (`height: var(--input-height)`, `4px 12px`) so it sits flush next
 to real ones. `obsidian://` deep links are exempt — the app's protocol handler
 takes those, no window involved.
+
+## Agent pipeline
+
+Issues labelled `auto-implement` by an org member are implemented by a coding agent in
+CI, reviewed to bot-clean, published as a beta, and shipped by a `/release` comment.
+How it works, its security model and its one-time setup are in
+[.github/AGENT_PIPELINE.md](.github/AGENT_PIPELINE.md). If you are that agent: the
+workflow prompt tells you your task, and [.github/agents-ci.md](.github/agents-ci.md) lists
+what in this file doesn't apply on a runner (slots, live vault, integration tests, the
+review polling). Keep that file in step when you change those sections here.
 
 ## Architecture
 
@@ -185,6 +196,56 @@ Tests mock `obsidian`, `electron`, and `@sap-ai-sdk/langchain` via `test/__mocks
   </SettingContainer>
   ```
 - **Prefer Obsidian's native styling over custom CSS.** Match native look/behavior wherever possible instead of reinventing it. For icon buttons use the native `.clickable-icon` class (it already provides the transparent-at-rest → `--background-modifier-hover` highlight, native rounding, and cursor) rather than hand-rolled hover backgrounds. Lean on Obsidian's CSS variables (`--background-modifier-hover`, `--radius-s`, `--text-muted`, etc.) so the plugin tracks the user's theme. Only add custom CSS when native genuinely can't express the intent.
+
+## Design rules
+
+Decisions the maintainer has made more than once; follow them without re-asking.
+
+- **Never truncate context.** When something has to be bounded (memory notes, attached documents, tool output fed back to the model), send each unit whole or not at all, size the budget from the model's actual context window (`memoryAlwaysBudget` is 25% of it), and when a unit is left out keep a pointer the agent can follow and tell the user with a notice. A unit cut mid-way loses context silently, which is worse than leaving it out. A capped list whose full set a tool returns, with an "N more not shown" line, is fine.
+- **Changing what stored data means needs a migration, not a compat shim.** Add a step to `stores/dataMigrations.ts` (bump the schema version) that rewrites persisted settings to the new shape, rather than code that reads both shapes forever.
+- **Teach a strategy instead of adding tool calls.** Don't make the model run a mandatory extra call (a verify step, a re-read) to work around a failure mode; put the strategy in the tool description or skill body up front.
+
+## Known pitfalls
+
+Each of these cost at least one debugging round. Most fail silently.
+
+**Svelte 5**
+- A `$state` proxy silently drops writes to keys that exist on `Object.prototype` (`"constructor"`, `"toString"`), and `$state.snapshot` skips them. Never persist a `Record<string, T>` keyed by a user-chosen name (skill, agent, note); use an array of `{ name, … }` entries. (A `SvelteMap` is fine for live state, but it does not survive `saveSettings`: the snapshot goes to JSON as-is, and a Map serializes to `{}`.)
+- An `$effect` that reads properties through a `$derived` object refires whenever that object is recomputed, even if the properties it read didn't change. Depend on a value-signature instead: `let sig = $derived(JSON.stringify({ a: s.a, b: s.b }))`, then read `sig` in the effect.
+- TanStack `createQuery` only fetches while its result is read inside an effect; constructing it in a `$derived` leaves it idle forever. For a query that must run regardless of rendering, subscribe a bare `QueryObserver` (`lib/query.ts`, `providers/registrySync.ts`).
+
+**Obsidian and its CSS**
+- An icon wrapper must set `--icon-size`; Obsidian sizes `svg.svg-icon` from that variable, so a wrapper's own `width`/`height` leave the icon at 18px.
+- Obsidian's `button` background rule outranks a single class selector; style a custom button with `button.s2b-…`.
+- `--color-*-hsl` variables are undefined in some themes. Derive tints with `color-mix(in srgb, var(--color-green) 30%, transparent)`.
+- An `ItemView` that opens as a tab in the root split needs `navigation = true` (see `SmartGraphView`, `ReleaseNotesView`). Obsidian's window-level Escape handler moves focus from any non-navigation view to the most recently active navigation leaf, which reads as "Escape opens a random note". Sidebar views keep the default `false`.
+- A `.chat` file is renamed by auto-title after its first completed turn (`SessionRegistry.rekeySession`). Anything holding a thread path (a queued job, a view binding) must follow `vault.on("rename")` or resolve the path lazily, and must not decide "the last view detached" synchronously in an effect cleanup: the re-attach under the new path comes in the same flush.
+- The privacy filter (`VectorStoreService.getFileSkipReason`) applies at index time, gated on the embedding provider only. Any new path that sends note content to a model (graph chat, tools, attachments) needs its own check.
+- In the bundle, the loader's `require()` returns null for Node builtins; route them through `window.require` (`lib/builtinRequireRouter.ts`, wired in `vite.config.ts`). On mobile they don't exist at all.
+
+**CodeMirror**
+- Block decorations (widgets that replace or insert whole lines) must come from a `StateField`; a `ViewPlugin` that provides them throws (see `pendingDiffField` in `editor/inlineDiffExtension.ts`).
+
+**Mobile (iOS)**
+- Obsidian's sidebar swipe is a bubble-phase `touchmove` listener on `window`. `touch-action` cannot stop it, and stopping pointer events does nothing; call `stopPropagation()` on `touchmove` (`utils/claimTouchGestures.ts`).
+- A control revealed only by `:hover` (`opacity-0` until hover) takes two taps on touch devices: the first tap applies hover. Show it unconditionally on mobile.
+- Large chats make keyboard animation lag because WebKit restyles the whole tree when a root-level CSS variable changes; `content-visibility` does not help in WebKit. Keep Tailwind's `optimizeUniversalDefaults` on.
+
+**LangChain / LangGraph**
+- A text-only content array on a `HumanMessage` is collapsed to one string on checkpoint read (`messageNormalization.ts`). Extra text blocks merge into the user's query; tag attachment blocks with `s2b_attachment: true` so the array survives (a different field needs its own check in `messageNormalization.ts`), and don't rely on `Array.isArray(content)` after a reload.
+- Some OpenAI-compatible servers return messages that aren't branded LangChain `AIMessage` instances; check with `AIMessage.isInstance(m)`, not `instanceof`.
+- A subagent invoked with the parent's config reloads the parent's history through the `__pregel*` and `checkpoint*` keys in `configurable`, including the parent's dangling tool call, and the provider answers 400. Strip every such key and run with the cleaned config (`buildSubAgentMiddleware` in `Agent.ts`). Runnable names must also match the provider's name pattern (`sanitizeRunnableName`).
+- `AsyncLocalStorage.run()` around a generator that `yield`s to its consumer loses the context once the consumer awaits outside the scope; bind each `.next()` instead (`bindAsyncIterableToTransportContext`).
+- Providers that stream tool-call arguments emit `tool_pending` before `tool_start`, and the preamble is consumed at the first of them (`emittedStreamPreambles`). A hook on "new preamble" must handle both chunks.
+- Deleting a provider must clear every setting that references it (`chatModel` and the rest; `dataStore.deleteProvider`), or the agent keeps a dangling model.
+- LangChain retries Ollama 4xx errors (seven requests, ~85 s), because the ollama client's error exposes `status_code`, which LangChain's caller doesn't recognize. Ollama's embed limit is `min(num_ctx, model context)`, and its default `num_ctx` depends on VRAM; pin it (`numCtx` in `providers/ollama.ts`).
+
+**Tests**
+- `fake-indexeddb` clones values in another realm, so `toBeInstanceOf(Float32Array)` fails on a real Float32Array; assert `Object.prototype.toString.call(v)` (`expectFloat32`). It schedules on `setImmediate`, so plain `vi.useFakeTimers()` stalls it; fake only `setTimeout`/`clearTimeout`.
+
+**Search and graph tuning**
+- Tune search weights against every suite, cross-lingual included, never the core suite alone; a weight that looks neutral there can hide a regression elsewhere. Diagnose the lexical and semantic legs separately, since the fused ranking can look identical while one leg is broken.
+- In the d3 force layout, a heavier link must shorten its `distance()`, not only raise its `strength`; strength alone just makes the spring stiffer at the same length.
 
 ## Verifying changes in a live vault
 
