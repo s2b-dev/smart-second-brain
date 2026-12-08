@@ -21,15 +21,18 @@ on:
     issue_comment:
         types: [created]
 
-concurrency:
-    group: agent-issue-${{ github.event.issue.number }}
-    cancel-in-progress: false
-
 permissions:
     contents: read
 
 jobs:
     implement:
+        # Job-level, not workflow-level: GitHub keeps one PENDING run per group and a
+        # newer one replaces it, so a workflow-level group let any unrelated comment
+        # (whose run this job's `if` then skips) cancel a legitimate run still queued.
+        # A job skipped by its `if` never enters the group.
+        concurrency:
+            group: agent-issue-${{ github.event.issue.number }}
+            cancel-in-progress: false
         if: >-
             github.event.issue.state == 'open' && (
             (github.event_name == 'issues' && github.event.label.name == 'auto-implement') ||
