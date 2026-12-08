@@ -12,7 +12,8 @@ review bot comments           agent-review.yml      agent fixes or answers each 
         │
 comment `/release`            ship.yml              merges the PR, writes the CHANGELOG section, bumps,
                                                     tags, publishes as Latest, deletes all betas, and
-                                                    opens a docs-site PR with refreshed facts
+                                                    opens a docs-site PR with refreshed facts and
+                                                    the pages the release made wrong
 ```
 
 ## Using it
@@ -53,8 +54,11 @@ Things to know:
   minor). The CHANGELOG section follows the rules in its header. Both land on main
   without review, so read them in the release afterwards; a wrong version needs the usual
   re-cut.
-- Merge the site PR yourself. Site PRs labelled `ship-with-release` are listed in the
-  release comment as ready to merge.
+- Merge the site PR yourself. Its agent works through the site's release checklist, then
+  reads every user-facing PR in the release and fixes pages that now describe old
+  behaviour. Site PRs labelled `ship-with-release` are listed in the release comment as
+  ready to merge, and the agent leaves alone what they already cover, so writing a page
+  update by hand ahead of a release is still the way to get it worded your way.
 - PRs from forks are never touched by the agent, and `/release` refuses to merge them.
 
 ## The agent is replaceable

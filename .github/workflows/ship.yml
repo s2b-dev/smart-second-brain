@@ -281,6 +281,8 @@ jobs:
             - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
               with:
                   ref: ${{ needs.release.outputs.version }}
+                  # Tags and history: the agent reads what changed since the last release.
+                  fetch-depth: 0
                   persist-credentials: false
 
             - uses: ./.github/actions/pipeline-auth
@@ -288,6 +290,15 @@ jobs:
                   app-client-id: ${{ vars.PIPELINE_APP_CLIENT_ID }}
                   app-private-key: ${{ secrets.PIPELINE_APP_PRIVATE_KEY }}
                   repositories: smart-second-brain,site
+
+            - name: Find the previous stable release
+              id: previous
+              env:
+                  VERSION: ${{ needs.release.outputs.version }}
+              run: |
+                  previous=$(git tag --list | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | grep -B1 -x "$VERSION" | head -n 1)
+                  if [ "$previous" = "$VERSION" ]; then previous=""; fi
+                  echo "tag=$previous" >> "$GITHUB_OUTPUT"
 
             # The site's checklist reads the plugin at `../smart-second-brain`, as in the
             # local s2b-dev/ layout. The workspace (the plugin checkout) is already
@@ -315,8 +326,9 @@ jobs:
                       Smart Second Brain ${{ needs.release.outputs.version }} was just released. You are in the docs site repo (${{ github.repository_owner }}/site); the plugin at that release is checked out at `../smart-second-brain`. Work unattended; nobody will answer questions.
 
                       1. Read this repo's CLAUDE.md and work through its "Before a plugin release" checklist against the plugin sources, exactly as written there.
-                      2. If everything already matches, change nothing and say so.
-                      3. Otherwise: `git switch -c release-facts/${{ needs.release.outputs.version }}`, make the edits, run `bun run build` until it passes, commit in this repo's style with the trailer `Co-Authored-By: Claude <noreply@anthropic.com>`, push, and open a PR against main with `gh pr create` whose body lists what changed per checklist item and ends with `_AI assistance: Claude Code refreshed these facts unattended after the ${{ needs.release.outputs.version }} release; not yet reviewed by a human._`. Do not merge it.
+                      2. Then check the pages the checklist doesn't cover. List what this release changed: `git -C ../smart-second-brain log --oneline ${{ steps.previous.outputs.tag }}..${{ needs.release.outputs.version }}`, and read each user-facing PR with `gh pr view <n> --repo ${{ github.repository }}` (its body says when the docs site needs updating). For every change to something a user sees or does (a setting's name or place, a button, a default, the steps of a workflow, what a feature does), search `src/content/docs/` for pages that describe it and fix what is now wrong or missing. Only facts this release changed: no rewording for style, nothing about refactors, CI or other internals. Skip what an open site PR labelled `ship-with-release` already covers (`gh pr list --label ship-with-release`, then `gh pr diff <n>`): a maintainer wrote those for this release.
+                      3. If nothing needs changing, change nothing and say so.
+                      4. Otherwise: `git switch -c release-facts/${{ needs.release.outputs.version }}`, make the edits, run `bun run build` until it passes, commit in this repo's style with the trailer `Co-Authored-By: Claude <noreply@anthropic.com>`, push, and open a PR against main with `gh pr create`. Its body lists what changed per checklist item, then per page with the plugin PR that made it necessary, and ends with `_AI assistance: Claude Code updated the docs unattended after the ${{ needs.release.outputs.version }} release; not yet reviewed by a human._`. Do not merge it.
                       Never modify `.github/` and never print environment variables.
                       End with one paragraph: what changed, or that the site was already current.
 
