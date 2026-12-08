@@ -132,8 +132,8 @@
 			"title": "Clean up plugin data",
 			"description": "Delete plugin settings and generated index data? Secrets, skill files, and chat files inside your vault will be kept."
 		},
-		"verbose": "Developer Console logging",
-		"verbose_desc": "Enable verbose logging in the Developer Console.",
+		"verbose": "Verbose logging",
+		"verbose_desc": "Writes detailed debug output, including summaries of chat requests, to the developer console. Only turn this on when asked to while debugging an issue, and off again afterwards. Warnings and errors are logged either way and show up in Copy diagnostics.",
 		"copy_diagnostics": "Copy diagnostics",
 		"copy_diagnostics_desc": "Show a report of your setup and recent errors to paste into a bug report. No API keys, endpoints or note content.",
 		"copy_diagnostics_label": "Show diagnostics",

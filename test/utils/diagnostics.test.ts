@@ -33,6 +33,7 @@ function snapshot(overrides: Partial<DiagnosticsSnapshot> = {}): DiagnosticsSnap
 			platform: { ...none, isMacOS: true },
 			osVersion: "14.4.1",
 			language: "de",
+			verboseLogging: false,
 		},
 		plugins: [
 			{ name: "Excalidraw", version: "2.1.0" },
@@ -99,6 +100,7 @@ describe("buildDiagnosticsReport", () => {
 		expect(report).toContain("- Obsidian: 1.11.4 (installer 1.8.10)");
 		expect(report).toContain("- OS: macOS 14.4.1 (desktop)");
 		expect(report).toContain("- Language: de");
+		expect(report).toContain("- Verbose logging: off");
 	});
 
 	it("lists plugins sorted by name, and the theme", () => {

@@ -132,8 +132,8 @@
 			"title": "Plugin-Daten bereinigen",
 			"description": "Plugin-Einstellungen und erzeugte Indexdaten löschen? Geheimnisse, Skill-Dateien und Chat-Dateien in deinem Vault bleiben erhalten."
 		},
-		"verbose": "Protokollierung in der Entwicklerkonsole",
-		"verbose_desc": "Ausführliche Protokollierung in der Entwicklerkonsole aktivieren.",
+		"verbose": "Ausführliche Protokollierung",
+		"verbose_desc": "Schreibt detaillierte Debug-Ausgaben, einschließlich Zusammenfassungen von Chat-Anfragen, in die Entwicklerkonsole. Schalte dies nur ein, wenn du beim Debuggen eines Problems darum gebeten wirst, und danach wieder aus. Warnungen und Fehler werden in jedem Fall protokolliert und erscheinen unter „Diagnosedaten kopieren“.",
 		"copy_diagnostics": "Diagnosedaten kopieren",
 		"copy_diagnostics_desc": "Zeigt einen Bericht über deine Einrichtung und die letzten Fehler, zum Einfügen in einen Fehlerbericht. Ohne API-Schlüssel, Endpunkte oder Notizinhalte.",
 		"copy_diagnostics_label": "Diagnosedaten anzeigen",

@@ -69,13 +69,6 @@ async function handleCleanupPluginData() {
 
 <!-- Diagnostics -->
 <SettingGroup heading={t("settings.troubleshooting.diagnostics_heading")}>
-  <SettingItem name={t("settings.troubleshooting.verbose")} desc={t("settings.troubleshooting.verbose_desc")}>
-    <Toggle
-      checked={pluginData.isVerbose}
-      onchange={(checked) => (pluginData.isVerbose = checked)}
-    />
-  </SettingItem>
-
   <SettingItem
     name={t("settings.troubleshooting.copy_diagnostics")}
     desc={t("settings.troubleshooting.copy_diagnostics_desc")}
@@ -83,6 +76,13 @@ async function handleCleanupPluginData() {
     <Button
       buttonText={t("settings.troubleshooting.copy_diagnostics_label")}
       onClick={handleCopyDiagnostics}
+    />
+  </SettingItem>
+
+  <SettingItem name={t("settings.troubleshooting.verbose")} desc={t("settings.troubleshooting.verbose_desc")}>
+    <Toggle
+      checked={pluginData.isVerbose}
+      onchange={(checked) => (pluginData.isVerbose = checked)}
     />
   </SettingItem>
 </SettingGroup>

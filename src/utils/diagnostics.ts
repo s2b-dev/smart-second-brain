@@ -52,6 +52,8 @@ export interface DiagnosticsSnapshot {
 		osVersion: string | null;
 		/** Obsidian's UI language code, e.g. "en". */
 		language: string;
+		/** Whether the verbose-logging toggle is on. */
+		verboseLogging: boolean;
 	};
 	/** null when the host's plugin registry could not be read. */
 	plugins: { name: string; version: string }[] | null;
@@ -177,6 +179,7 @@ function buildSection(snapshot: DiagnosticsSnapshot): string[] {
 		`- Obsidian: ${obsidian}`,
 		`- OS: ${os} (${formFactor})`,
 		`- Language: ${build.language || UNKNOWN}`,
+		`- Verbose logging: ${build.verboseLogging ? "on" : "off"}`,
 	];
 }
 

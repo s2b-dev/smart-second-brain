@@ -133,8 +133,8 @@
 			"title": "Limpiar datos del plugin",
 			"description": "¿Eliminar la configuración del plugin y los datos de índice generados? Se conservarán los secretos, los archivos de habilidades y los archivos de chat de tu bóveda."
 		},
-		"verbose": "Registro en la consola de desarrollador",
-		"verbose_desc": "Activa el registro detallado en la consola de desarrollador.",
+		"verbose": "Registro detallado",
+		"verbose_desc": "Escribe salida de depuración detallada, incluidos resúmenes de las solicitudes de chat, en la consola de desarrollador. Actívalo solo cuando te lo pidan al depurar un problema y vuelve a desactivarlo después. Las advertencias y los errores se registran de todos modos y aparecen en «Copiar diagnóstico».",
 		"copy_diagnostics": "Copiar diagnóstico",
 		"copy_diagnostics_desc": "Muestra un informe de tu configuración y los errores recientes para pegarlo en un informe de error. Sin claves de API, endpoints ni contenido de notas.",
 		"copy_diagnostics_label": "Mostrar diagnóstico",

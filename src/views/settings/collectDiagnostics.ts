@@ -110,6 +110,7 @@ export function collectDiagnostics(plugin: SecondBrainPlugin): DiagnosticsSnapsh
 			platform: Platform,
 			osVersion: safely(readOsVersion, null),
 			language: safely(() => getLanguage(), ""),
+			verboseLogging: data.isVerbose,
 		},
 		plugins: safely(() => readPlugins(app, plugin.manifest.id), null),
 		theme: safely(() => readTheme(app), null),

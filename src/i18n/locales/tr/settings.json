@@ -132,8 +132,8 @@
 			"title": "Eklenti verilerini temizle",
 			"description": "Eklenti ayarları ve oluşturulan dizin verileri silinsin mi? Gizli bilgiler, beceri dosyaları ve kasanızdaki sohbet dosyaları korunacak."
 		},
-		"verbose": "Geliştirici konsolu günlüğü",
-		"verbose_desc": "Geliştirici konsolunda ayrıntılı günlüğü etkinleştir.",
+		"verbose": "Ayrıntılı günlük",
+		"verbose_desc": "Sohbet isteklerinin özetleri dahil ayrıntılı hata ayıklama çıktısını geliştirici konsoluna yazar. Yalnızca bir sorunun hata ayıklaması sırasında istendiğinde açın ve sonra tekrar kapatın. Uyarılar ve hatalar her durumda günlüğe kaydedilir ve “Tanılama bilgisini kopyala”da görünür.",
 		"copy_diagnostics": "Tanılama bilgisini kopyala",
 		"copy_diagnostics_desc": "Kurulumunuz ve son hatalar hakkında, hata raporuna yapıştırılacak bir rapor gösterir. API anahtarları, uç noktalar veya not içeriği içermez.",
 		"copy_diagnostics_label": "Tanılamayı göster",
