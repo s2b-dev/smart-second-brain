@@ -1730,6 +1730,9 @@ export class AgentManager {
 			// configured an index (or offered it after they removed one) until
 			// something else happened to invalidate the runnable.
 			searchEmbedIndex: data.searchEmbedIndex ?? null,
+			// Same reason: `createWebSearchTool` offers an `objective` argument only when
+			// the selected provider ranks by one, so switching providers reshapes the tool.
+			webSearchProvider: data.webSearchProvider ?? null,
 		});
 	}
 
