@@ -1821,8 +1821,12 @@ export class AgentManager {
 		const titleModel = resolveTitleChatModel(chatModel, selectedAgent.titleModel);
 
 		const systemPrompt = await this.assembleSystemPrompt(selectedAgent);
-		const tools = await this.assembleToolsForAgent(selectedAgent);
 		const subAgents = this.resolveSubAgentSpecs(selectedAgent);
+		// Key first, then tools: `assembleToolsForAgent` builds the built-in tools
+		// synchronously before its first await (MCP loading), so the key and those tools
+		// read the same settings. Keyed after the await, a setting that reshapes a tool
+		// (web search provider, embedding index) could change in between and the cache
+		// would store old-shaped tools under the new key.
 		const cacheKey = this.buildRunnableCacheKey(
 			selectedAgent,
 			chatModel,
@@ -1830,6 +1834,7 @@ export class AgentManager {
 			systemPrompt,
 			subAgents,
 		);
+		const tools = await this.assembleToolsForAgent(selectedAgent);
 
 		// Self-heal before resolving: the registry is normally kept in step by the data
 		// store's provider mutations, but a run can still reach a provider that isn't
