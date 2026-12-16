@@ -48,7 +48,7 @@ function jsonResponse(body: unknown, status = 200): Response {
 	} as Response;
 }
 
-function lastKeenableRequest(): { url: string; init: RequestInit } {
+function lastRequest(): { url: string; init: RequestInit } {
 	const call = mockFetch.mock.calls.at(-1);
 	expect(call).toBeDefined();
 	return { url: String(call![0]), init: call![1] as RequestInit };
@@ -73,7 +73,7 @@ describe("web_search — Keenable", () => {
 		const raw = (await tool.invoke({ query: "test query" })) as string;
 		const payload = JSON.parse(raw) as { provider: string; results: Array<{ url: string }> };
 
-		const { url, init } = lastKeenableRequest();
+		const { url, init } = lastRequest();
 		expect(url).toBe("https://api.keenable.ai/v1/search/public");
 		const headers = init.headers as Record<string, string>;
 		expect(headers["X-API-Key"]).toBeUndefined();
@@ -91,7 +91,7 @@ describe("web_search — Keenable", () => {
 		const tool = createWebSearchTool();
 		await tool.invoke({ query: "keyed" });
 
-		const { url, init } = lastKeenableRequest();
+		const { url, init } = lastRequest();
 		expect(url).toBe("https://api.keenable.ai/v1/search");
 		const headers = init.headers as Record<string, string>;
 		expect(headers["X-API-Key"]).toBe("keenable-secret");
@@ -203,5 +203,87 @@ describe("web_search — Keenable", () => {
 
 		expect(raw).not.toMatch(/^Error: No API key/);
 		expect(JSON.parse(raw).provider).toBe("keenable");
+	});
+});
+
+function schemaKeys(tool: ReturnType<typeof createWebSearchTool>): string[] {
+	return Object.keys((tool.schema as unknown as { shape: Record<string, unknown> }).shape).sort();
+}
+
+function lastRequestBody(): Record<string, unknown> {
+	return JSON.parse(String(lastRequest().init.body)) as Record<string, unknown>;
+}
+
+describe("web_search — objective", () => {
+	it("offers the objective argument only when Keenable is selected", () => {
+		pluginState.webSearchProvider = "keenable";
+		expect(schemaKeys(createWebSearchTool())).toEqual(["objective", "query"]);
+
+		for (const provider of ["firecrawl", "brave", "tavily"]) {
+			pluginState.webSearchProvider = provider;
+			expect(schemaKeys(createWebSearchTool())).toEqual(["query"]);
+		}
+	});
+
+	it("sends a trimmed objective to Keenable", async () => {
+		mockFetch.mockResolvedValueOnce(jsonResponse({ results: [] }));
+
+		const tool = createWebSearchTool();
+		await tool.invoke({ query: "q", objective: "  Find the 2026 release date.  " });
+
+		expect(lastRequestBody()).toEqual({ query: "q", max_results: 5, objective: "Find the 2026 release date." });
+	});
+
+	it("leaves the Keenable request unchanged when the objective is missing or blank", async () => {
+		const tool = createWebSearchTool();
+
+		mockFetch.mockResolvedValueOnce(jsonResponse({ results: [] }));
+		await tool.invoke({ query: "q" });
+		expect(lastRequestBody()).toEqual({ query: "q", max_results: 5 });
+
+		mockFetch.mockResolvedValueOnce(jsonResponse({ results: [] }));
+		await tool.invoke({ query: "q", objective: "   " });
+		expect(lastRequestBody()).toEqual({ query: "q", max_results: 5 });
+	});
+
+	it("cuts an over-long objective to Keenable's 1000-code-point limit", async () => {
+		mockFetch.mockResolvedValueOnce(jsonResponse({ results: [] }));
+
+		const tool = createWebSearchTool();
+		// Astral characters are two UTF-16 units each; the API counts code points.
+		await tool.invoke({ query: "q", objective: "😀".repeat(1500) });
+
+		const objective = String(lastRequestBody().objective);
+		expect(Array.from(objective)).toHaveLength(1000);
+		expect(objective).toBe("😀".repeat(1000));
+	});
+
+	it("never sends an objective to other providers, even from a tool built for Keenable", async () => {
+		// A tool built while Keenable was selected, run after the user switched providers.
+		const tool = createWebSearchTool();
+		pluginState.webSearchApiKey = "key";
+
+		pluginState.webSearchProvider = "brave";
+		mockFetch.mockResolvedValueOnce(jsonResponse({ web: { results: [] } }));
+		await tool.invoke({ query: "q", objective: "goal" });
+		const braveUrl = lastRequest().url;
+		expect(braveUrl).not.toContain("objective");
+		expect(braveUrl).not.toContain("goal");
+
+		pluginState.webSearchProvider = "tavily";
+		mockFetch.mockResolvedValueOnce(jsonResponse({ results: [] }));
+		await tool.invoke({ query: "q", objective: "goal" });
+		expect(lastRequestBody()).toEqual({
+			query: "q",
+			max_results: 5,
+			search_depth: "basic",
+			include_answer: false,
+			include_raw_content: false,
+		});
+
+		pluginState.webSearchProvider = "firecrawl";
+		mockFetch.mockResolvedValueOnce(jsonResponse({ data: { web: [] } }));
+		await tool.invoke({ query: "q", objective: "goal" });
+		expect(lastRequestBody()).toEqual({ query: "q", limit: 5, sources: ["web"] });
 	});
 });

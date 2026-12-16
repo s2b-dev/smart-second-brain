@@ -72,6 +72,11 @@ export interface WebSearchProviderInfo {
 	keyless: boolean;
 	/** Help text for the API key setting. */
 	keyHelp: string;
+	/**
+	 * Accepts an `objective` (what the search is for) next to the query and uses it
+	 * to rank results. Only then does the tool offer the model an `objective` argument.
+	 */
+	acceptsObjective?: boolean;
 }
 
 /** Every web search provider, in settings-dropdown order. Read by the tool and ToolConfigForm. */
@@ -89,6 +94,7 @@ export const WEB_SEARCH_PROVIDERS: readonly WebSearchProviderInfo[] = [
 		label: t("plugin.web_search.keyless_label", { provider: "Keenable" }),
 		keyless: true,
 		keyHelp: t("plugin.web_search.keenable_key_help"),
+		acceptsObjective: true,
 	},
 ];
 
@@ -257,6 +263,8 @@ async function searchFirecrawl(
 // ============================================================================
 
 const KEENABLE_SNIPPET_MAX_CHARS = 1000;
+/** Keenable rejects a longer `objective` with HTTP 400; the limit counts code points. */
+const KEENABLE_OBJECTIVE_MAX_CODE_POINTS = 1000;
 
 interface KeenableSearchResponse {
 	results?: Array<{ title?: string; url?: string; description?: string; snippet?: string }>;
@@ -264,7 +272,9 @@ interface KeenableSearchResponse {
 
 /**
  * Keenable search. Works keyless via the public endpoint; an optional API key
- * switches to the keyed endpoint (sent as X-API-Key) for higher limits.
+ * switches to the keyed endpoint (sent as X-API-Key) for higher limits. A
+ * non-empty `objective` is sent alongside the query for Keenable's rerankers;
+ * it is cut to the API's limit so an over-long one never fails the search.
  */
 async function searchKeenable(
 	query: string,
@@ -272,6 +282,7 @@ async function searchKeenable(
 	count: number,
 	fetchImpl: ReturnType<typeof createObsidianFetch>,
 	signal: AbortSignal,
+	objective?: string,
 ): Promise<WebSearchResult[]> {
 	const headers: Record<string, string> = {
 		"Content-Type": "application/json",
@@ -280,10 +291,16 @@ async function searchKeenable(
 	if (apiKey) headers["X-API-Key"] = apiKey;
 	const endpoint = apiKey ? "https://api.keenable.ai/v1/search" : "https://api.keenable.ai/v1/search/public";
 
+	const body: { query: string; max_results: number; objective?: string } = { query, max_results: count };
+	const trimmedObjective = objective?.trim();
+	if (trimmedObjective) {
+		body.objective = Array.from(trimmedObjective).slice(0, KEENABLE_OBJECTIVE_MAX_CODE_POINTS).join("").trim();
+	}
+
 	const response = await fetchImpl(endpoint, {
 		method: "POST",
 		headers,
-		body: JSON.stringify({ query, max_results: count }),
+		body: JSON.stringify(body),
 		signal,
 	});
 
@@ -316,6 +333,14 @@ interface WebSearchSettings {
 	maxResults?: number;
 }
 
+/** The `objective` argument, offered only for providers with `acceptsObjective`. */
+const OBJECTIVE_SCHEMA = z
+	.string()
+	.optional()
+	.describe(
+		"Optional. One to three sentences, in your own words, on what this search is for: the facts, names or dates a useful result would contain, the context the query alone does not carry, and what you already know. Do not paste the user's message or the conversation. Used to rank results.",
+	);
+
 export function createWebSearchTool(agentId = "") {
 	const pluginData = getData();
 	// Resolve against the agent that owns this run, not the global selection — the
@@ -323,7 +348,7 @@ export function createWebSearchTool(agentId = "") {
 	const getToolConfig = () => resolveToolAgent(agentId).toolsConfig.web_search;
 	const fetchImpl = createObsidianFetch(window.fetch.bind(window));
 
-	const webSearchFn = async ({ query }: { query: string }): Promise<string> => {
+	const webSearchFn = async ({ query, objective }: { query: string; objective?: string }): Promise<string> => {
 		const trimmed = query?.trim();
 		if (!trimmed) return "Error: Search query is empty.";
 
@@ -364,7 +389,7 @@ export function createWebSearchTool(agentId = "") {
 				);
 			} else if (provider === "keenable") {
 				results = await withTimeout(
-					(signal) => searchKeenable(trimmed, apiKey, maxResults, fetchImpl, signal),
+					(signal) => searchKeenable(trimmed, apiKey, maxResults, fetchImpl, signal, objective),
 					FETCH_TIMEOUT_MS,
 				);
 			} else {
@@ -395,14 +420,20 @@ export function createWebSearchTool(agentId = "") {
 	};
 
 	const toolConfig = getToolConfig();
+	const query = z.string().describe("The search query. Be specific — use 3-8 words for best results.");
+	// The provider is read when the tool is built: the agent's runnable cache key includes
+	// it (see AgentManager.agentConfigRevision), so switching providers rebuilds the tool.
+	// Only providers that rank by an objective get the argument; everyone else's schema is
+	// exactly the query alone.
+	const schema = getWebSearchProvider(pluginData.webSearchProvider)?.acceptsObjective
+		? z.object({ query, objective: OBJECTIVE_SCHEMA })
+		: z.object({ query });
 
 	return tool(webSearchFn, {
 		name: toolConfig?.name ?? "web_search",
 		description:
 			toolConfig?.description ??
 			"Search the web and return a list of relevant results (title, URL, snippet). Use this when the user asks about current events, external topics, or anything that cannot be in the vault. Always prefer searching the vault first with search_notes.",
-		schema: z.object({
-			query: z.string().describe("The search query. Be specific — use 3-8 words for best results."),
-		}),
+		schema,
 	});
 }
