@@ -10,14 +10,15 @@ import type { App, Menu } from "obsidian";
  *   native side caches each button's menu; it only rebuilds them when the app
  *   posts `refreshMenus`, which `app.nativeChrome.menus.refreshBarMenus()` does.
  *   Without that refresh, a patch installed after the first render shows the
- *   stale menu (verified on-device). Android's floating button reads the list
- *   from a module-private function instead, so there the patch is inert.
- * - **The item's icon on iOS.** Before handing a menu to the native side,
- *   Obsidian swaps each icon for a real SF Symbol through a fixed table of
- *   ~150 Lucide names; anything missing (every chat icon) is sent as a
- *   rasterized Lucide PNG, which looks heavier than its system-drawn
- *   neighbours. We wrap the native bridge's `postMessage` and, in menu
- *   payloads, replace the image of our item with the `plus.bubble` symbol.
+ *   stale menu (verified on-device). The item follows its neighbours there ("Note", "Base", "Canvas"): a bare
+ *   noun and an icon from Obsidian's Lucide-to-SF-Symbol table. An icon missing
+ *   from that table is sent as a PNG that looks heavier than the others.
+ * - **The same button under Android's native chrome** doesn't use that menu.
+ *   `app.nativeChrome.getAndroidToolbar()` describes the bar for the native side
+ *   on every render, with the button's entries as plain `{ id, title, symbol }`
+ *   options, and a tap comes back as `pick(id)` on the button it registered in
+ *   `nativeChrome.sources`. We wrap that method, append our option and answer its
+ *   id (verified on an emulator).
  * - **Home-screen quick actions** (long-press the app icon), via
  *   `app.mobileQuickActions.registerQuickAction`. Core registers New note and
  *   Daily note the same way. It must be registered synchronously during
@@ -28,10 +29,13 @@ import type { App, Menu } from "obsidian";
  * does nothing when Obsidian changes it.
  */
 
-/** iOS SF Symbol for the quick action and the native plus-button menu item. */
+/** iOS SF Symbol for the home-screen quick action. */
 export const NEW_CHAT_SF_SYMBOL = "plus.bubble";
 export const QUICK_ACTION_ID = "smart-second-brain:new-chat";
-export const MENU_ICON = "message-square-plus";
+/** Obsidian 1.16.2 maps this to the `bubble.left` SF Symbol on iOS. */
+export const MENU_ICON = "message-square";
+/** Material symbol for the Android button; what Obsidian maps `MENU_ICON` to there. */
+export const ANDROID_MENU_SYMBOL = "chat_bubble";
 
 interface MobileNavbar {
 	createNewMenu?: (...args: unknown[]) => Menu;
@@ -48,29 +52,33 @@ interface MobileQuickActions {
 	unregisterQuickAction?: (id: string) => void;
 }
 
-interface NativeBridge {
-	postMessage?: (message: unknown) => unknown;
+interface AndroidToolbar {
+	fab?: { id?: string; options?: Array<{ id: string; title: string; symbol?: string }> } | null;
+}
+
+interface NativeButton {
+	pick?: (id: string) => void;
+}
+
+interface NativeChrome {
+	menus?: { refreshBarMenus?: () => void };
+	getAndroidToolbar?: (...args: unknown[]) => AndroidToolbar | null;
+	sources?: Map<string, NativeButton>;
+	requestPost?: () => void;
 }
 
 interface MobileInternals {
 	mobileNavbar?: MobileNavbar | null;
 	mobileQuickActions?: MobileQuickActions | null;
-	nativeChrome?: { handler?: NativeBridge | null; menus?: { refreshBarMenus?: () => void } } | null;
-}
-
-/** One menu item as Obsidian serializes it for the native side. */
-interface NativeMenuItem {
-	title?: unknown;
-	image?: unknown;
-	symbol?: unknown;
+	nativeChrome?: NativeChrome | null;
 }
 
 export interface NewChatEntryPointOptions {
-	/** Localized label, e.g. "New chat". */
-	title: string;
+	/** Localized plus-button menu label, e.g. "Chat". */
+	menuTitle: string;
+	/** Localized home-screen quick action label, e.g. "New chat". */
+	quickActionTitle: string;
 	onNewChat: () => void;
-	/** Only iOS reads SF Symbol names; Android's native menus use Material icons. */
-	isIos: boolean;
 }
 
 function refreshNativeBarMenus(internals: MobileInternals): void {
@@ -96,7 +104,7 @@ function hookPlusMenu(internals: MobileInternals, options: NewChatEntryPointOpti
 		if (!active) return menu;
 		menu.addItem((item) =>
 			item
-				.setTitle(options.title)
+				.setTitle(options.menuTitle)
 				.setIcon(MENU_ICON)
 				.onClick(() => options.onNewChat()),
 		);
@@ -114,42 +122,39 @@ function hookPlusMenu(internals: MobileInternals, options: NewChatEntryPointOpti
 	};
 }
 
-/** In a native menu payload, give our item the SF Symbol instead of a PNG. */
-function useSymbolForOurItem(message: unknown, title: string): void {
-	const items = (message as { menu?: { items?: unknown } } | null)?.menu?.items;
-	if (!Array.isArray(items)) return;
-	for (const item of items as Array<NativeMenuItem | null>) {
-		// Only an item Obsidian could not map (it carries an image): if a later
-		// Obsidian maps the icon itself, its choice wins.
-		if (!item || item.title !== title || item.image === undefined) continue;
-		// biome-ignore lint/performance/noDelete: send the exact shape Obsidian uses for a mapped icon ({symbol}, no image key); an `image: undefined` key is not that shape.
-		delete item.image;
-		item.symbol = NEW_CHAT_SF_SYMBOL;
-	}
-}
-
-function hookNativeMenuIcon(internals: MobileInternals, options: NewChatEntryPointOptions): (() => void) | null {
-	if (!options.isIos) return null;
-	const bridge = internals.nativeChrome?.handler;
-	const original = bridge?.postMessage;
-	if (!bridge || typeof original !== "function") return null;
+function hookAndroidPlusButton(internals: MobileInternals, options: NewChatEntryPointOptions): (() => void) | null {
+	const chrome = internals.nativeChrome;
+	const original = chrome?.getAndroidToolbar;
+	if (!chrome || typeof original !== "function") return null;
 
 	let active = true;
-	const ours = function (this: NativeBridge, message: unknown): unknown {
-		if (active) {
-			try {
-				useSymbolForOurItem(message, options.title);
-			} catch {
-				// Never let the icon tweak break a message to the native side.
-			}
+	const answered = new WeakSet<NativeButton>();
+	const ours = function (this: NativeChrome, ...args: unknown[]): AndroidToolbar | null {
+		const toolbar = original.apply(this, args);
+		const fab = toolbar?.fab;
+		if (!active || !fab?.id || !Array.isArray(fab.options)) return toolbar;
+		// Without the button that receives the tap, our entry would do nothing.
+		const button = this.sources?.get(fab.id);
+		if (!button || typeof button.pick !== "function") return toolbar;
+		if (!answered.has(button)) {
+			answered.add(button);
+			const pick = button.pick;
+			button.pick = function (this: NativeButton, id: string) {
+				if (active && id === QUICK_ACTION_ID) options.onNewChat();
+				else pick.call(this, id);
+			};
 		}
-		return original.call(this, message);
+		fab.options.push({ id: QUICK_ACTION_ID, title: options.menuTitle, symbol: ANDROID_MENU_SYMBOL });
+		return toolbar;
 	};
-	bridge.postMessage = ours;
+	chrome.getAndroidToolbar = ours;
+	chrome.requestPost?.();
 
 	return () => {
 		active = false;
-		if (bridge.postMessage === ours) bridge.postMessage = original;
+		// As in `hookPlusMenu`: only undo our own wrapper.
+		if (chrome.getAndroidToolbar === ours) chrome.getAndroidToolbar = original;
+		chrome.requestPost?.();
 	};
 }
 
@@ -163,7 +168,7 @@ function hookQuickAction(internals: MobileInternals, options: NewChatEntryPointO
 		return null;
 	}
 	quickActions.registerQuickAction(QUICK_ACTION_ID, {
-		title: options.title,
+		title: options.quickActionTitle,
 		iconName: NEW_CHAT_SF_SYMBOL,
 		callback: () => options.onNewChat(),
 	});
@@ -178,9 +183,7 @@ function hookQuickAction(internals: MobileInternals, options: NewChatEntryPointO
 export function installMobileNewChatEntryPoints(app: App, options: NewChatEntryPointOptions): () => void {
 	const internals = app as unknown as MobileInternals;
 	const cleanups: Array<() => void> = [];
-	// The icon hook goes first so the menu refresh hookPlusMenu triggers already
-	// passes through it.
-	for (const hook of [hookNativeMenuIcon, hookPlusMenu, hookQuickAction]) {
+	for (const hook of [hookPlusMenu, hookAndroidPlusButton, hookQuickAction]) {
 		try {
 			const cleanup = hook(internals, options);
 			if (cleanup) cleanups.push(cleanup);

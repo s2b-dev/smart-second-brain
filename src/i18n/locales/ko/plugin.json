@@ -9,6 +9,9 @@
 		"next_pending_change": "다음 대기 중인 변경",
 		"previous_pending_change": "이전 대기 중인 변경"
 	},
+	"mobile": {
+		"plus_menu_chat": "채팅"
+	},
 	"chat_file_menu": {
 		"rename": "채팅 이름 바꾸기",
 		"rename_button": "이름 바꾸기",

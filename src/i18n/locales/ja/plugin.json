@@ -9,6 +9,9 @@
 		"next_pending_change": "次の保留中の変更",
 		"previous_pending_change": "前の保留中の変更"
 	},
+	"mobile": {
+		"plus_menu_chat": "チャット"
+	},
 	"chat_file_menu": {
 		"rename": "チャットの名前を変更",
 		"rename_button": "名前を変更",

@@ -19,6 +19,7 @@ import { seedMemoryFolder } from "./agent/memoryNotes";
 import { memoriesDir } from "./utils/agentPaths";
 import { resetAvailableModels, useAvailableModels } from "./hooks/useAvailableModels.svelte";
 import { isMobileUI } from "./utils/platform";
+import { installMobileNavbarSearch } from "./lib/mobileNavbarSearch";
 import { installMobileNewChatEntryPoints } from "./lib/mobileNewChatEntryPoints";
 import {
 	KeyboardChatFocus,
@@ -349,90 +350,6 @@ export default class SecondBrainPlugin extends Plugin {
 		await this.pluginData.clearRecentNotes();
 	}
 
-	/**
-	 * Mobile only: route the magnifier button in Obsidian's bottom navbar to S2B
-	 * search, when `overrideMobileNavbarSearch` is on.
-	 *
-	 * That button draws a `lucide-search` icon, but it is NOT global search — core
-	 * builds it as `mobile-navbar-action-quick-switcher` and its click handler
-	 * calls the switcher internal plugin directly:
-	 *
-	 *     internalPlugins.getPluginById("switcher").instance.onOpen()
-	 *
-	 * It never dispatches a command, which is why wrapping `global-search:open`
-	 * did nothing here. So the hook goes on that `onOpen`.
-	 *
-	 * The switcher is also reachable by hotkey and from the command palette, and
-	 * those must still open the real quick switcher — only the navbar tap is
-	 * redirected. A capture-phase `pointerdown` on the navbar action arms a flag,
-	 * which `onOpen` consumes.
-	 *
-	 * The flag is cleared on a TIMER, not a microtask. Core's handler is bound to
-	 * `click`, which on a real finger tap lands 50–300ms after `pointerdown`; a
-	 * microtask cleared the flag within the same millisecond, so by the time
-	 * `onOpen` ran the flag was already down and every tap fell through to the
-	 * core switcher. Verified on-device: firing `onOpen` 60ms after a synthetic
-	 * `pointerdown` took the fall-through branch. The window is generous enough to
-	 * cover a slow tap and is consumed on first use, so it cannot leak into a
-	 * later unrelated `onOpen`.
-	 */
-	private registerMobileNavbarSearchOverride(): void {
-		if (!isMobileUI()) return;
-
-		type SwitcherInstance = { onOpen?: () => unknown };
-		const switcherInstance = (
-			this.app as unknown as {
-				internalPlugins?: { getPluginById?: (id: string) => { instance?: SwitcherInstance } | undefined };
-			}
-		).internalPlugins?.getPluginById?.("switcher")?.instance;
-		const originalOnOpen = switcherInstance?.onOpen;
-		if (!switcherInstance || typeof originalOnOpen !== "function") {
-			Log.warn("[S2B] Could not hook the quick switcher — mobile navbar search override unavailable.");
-			return;
-		}
-
-		/** How long after a navbar tap an `onOpen` still counts as coming from it. */
-		const NAVBAR_TAP_WINDOW_MS = 700;
-		let navbarTapAt = 0;
-		this.registerDomEvent(
-			document,
-			"pointerdown",
-			(evt) => {
-				const target = evt.target;
-				if (!(target instanceof Element)) return;
-				// Match the ancestor so a tap on the inner icon/svg counts too.
-				if (!target.closest(".mobile-navbar-action-quick-switcher")) return;
-				navbarTapAt = Date.now();
-			},
-			{ capture: true },
-		);
-
-		// `onOpen` is called as a method on the switcher instance, so the wrapper is
-		// a plain function that forwards `this` — an arrow would capture the wrong
-		// receiver and break core's own switcher when it falls through.
-		const app = this.app;
-		const ourOnOpen = function (this: SwitcherInstance, ...args: unknown[]) {
-			const fromNavbar = navbarTapAt > 0 && Date.now() - navbarTapAt < NAVBAR_TAP_WINDOW_MS;
-			// Consume it either way: one tap may only ever redirect one open, so a
-			// hotkey press moments later can't ride on a stale tap.
-			navbarTapAt = 0;
-			if (!fromNavbar || !getData().overrideMobileNavbarSearch) {
-				return originalOnOpen.apply(this, args as []);
-			}
-			new SearchModal(app).open();
-		};
-		switcherInstance.onOpen = ourOnOpen;
-
-		this.register(() => {
-			// Restore only if OUR hook is still installed. If someone else wrapped
-			// it after us, theirs is live and writing the original back would
-			// silently uninstall it.
-			if (switcherInstance.onOpen === ourOnOpen) {
-				switcherInstance.onOpen = originalOnOpen;
-			}
-		});
-	}
-
 	async onload() {
 		StartupProfiler.mark("onload:start", true);
 		// Time (ms) since the renderer process began until our onload ran. A large value
@@ -601,14 +518,14 @@ export default class SecondBrainPlugin extends Plugin {
 			callback: async () => await this.agentManager.createNewChat(),
 		});
 
-		// "New chat" in the mobile plus-button menu and the home-screen quick
+		// A new chat from the mobile plus-button menu and the home-screen quick
 		// actions. Synchronous on purpose: a cold launch from the quick action
 		// fires it once, right after plugins load. No-op on desktop.
 		this.register(
 			installMobileNewChatEntryPoints(this.app, {
-				title: t("plugin.commands.new_chat"),
+				menuTitle: t("plugin.mobile.plus_menu_chat"),
+				quickActionTitle: t("plugin.commands.new_chat"),
 				onNewChat: () => void this.agentManager.createNewChat(),
-				isIos: Platform.isIosApp,
 			}),
 		);
 
@@ -619,7 +536,15 @@ export default class SecondBrainPlugin extends Plugin {
 			callback: () => new SearchModal(this.app).open(),
 		});
 
-		this.registerMobileNavbarSearchOverride();
+		// The bottom bar's search button opens our search while the setting is on.
+		if (isMobileUI()) {
+			this.register(
+				installMobileNavbarSearch(this.app, {
+					isEnabled: () => getData().overrideMobileNavbarSearch,
+					openSearch: () => new SearchModal(this.app).open(),
+				}),
+			);
+		}
 
 		this.addCommand({
 			id: "open-smart-graph",

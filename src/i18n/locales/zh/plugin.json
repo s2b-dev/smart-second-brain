@@ -9,6 +9,9 @@
 		"next_pending_change": "下一个待处理更改",
 		"previous_pending_change": "上一个待处理更改"
 	},
+	"mobile": {
+		"plus_menu_chat": "对话"
+	},
 	"chat_file_menu": {
 		"rename": "重命名对话",
 		"rename_button": "重命名",

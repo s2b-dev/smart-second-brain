@@ -279,17 +279,17 @@ function portalComposer(node: HTMLElement) {
 	// `--keyboard-height` returns to 0 — unless focus moved to another editor
 	// (a note), which needs its toolbar at once.
 	//
-	// Except under Obsidian 1.16's native iOS chrome (`has-native-chrome`): its
-	// toolbar is drawn natively, and its keyboard-dismiss button floats above
-	// the keyboard whatever the toolbar payload says (verified on-device), so
-	// hiding the toolbar would only leave that button over the send button with
-	// an empty band beside it. There the toolbar stays, and the composer sits
-	// on it like a note's text does. Its buttons act on the composer, which is
+	// Except under Obsidian 1.16's native chrome (`has-native-chrome`): its
+	// toolbar is drawn natively, over the web view, and hiding core's element
+	// does not take it away. On iOS the keyboard-dismiss button stays, floating
+	// over the send button (verified on-device); on Android the whole strip
+	// stays, blank, covering the composer's button row (verified on an
+	// emulator). There the toolbar stays, and the composer sits on it like a
+	// note's text does. Its buttons act on the composer, which is
 	// the workspace's active editor while focused.
 	const COMPOSING_CLASS = "s2b-composing";
 	const COMPOSING_BAND = -14;
-	const keepsNativeToolbar = () =>
-		document.body.classList.contains("has-native-chrome") && document.body.classList.contains("is-ios");
+	const keepsNativeToolbar = () => document.body.classList.contains("has-native-chrome");
 	let composing = false;
 	let composingPending = false;
 	let composingCleanup: (() => void) | null = null;
@@ -298,13 +298,22 @@ function portalComposer(node: HTMLElement) {
 	const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 	const readKeyboardHeight = () =>
 		Number.parseFloat(document.documentElement.style.getPropertyValue("--keyboard-height")) || 0;
-	const rootStyle = getComputedStyle(document.documentElement);
-	const toolbarHeight = Number.parseFloat(rootStyle.getPropertyValue("--mobile-toolbar-height")) || 52;
-	const probe = document.createElement("div");
-	probe.style.cssText = "position:absolute;visibility:hidden;padding-bottom:env(safe-area-inset-bottom)";
-	document.body.appendChild(probe);
-	const safeBottom = Number.parseFloat(getComputedStyle(probe).paddingBottom) || 0;
-	probe.remove();
+	// Lengths are resolved through a probe in `body`, where core sets these
+	// variables; `getPropertyValue` would hand back an unresolved `var()`.
+	const resolveLength = (value: string) => {
+		const probe = document.createElement("div");
+		probe.className = "s2b-navbar-clearance-probe";
+		probe.style.cssText = `position:absolute;visibility:hidden;padding-bottom:${value}`;
+		document.body.appendChild(probe);
+		const length = Number.parseFloat(getComputedStyle(probe).paddingBottom) || 0;
+		probe.remove();
+		return length;
+	};
+	const toolbarHeight = resolveLength("var(--mobile-toolbar-height, 52px)");
+	// Android's inset grows by the keyboard's height while it is up, so the
+	// clearance is only meaningful (and only re-read) with the keyboard down.
+	const NAVBAR_CLEARANCE = "var(--s2b-navbar-clearance)";
+	let navbarClearance = readKeyboardHeight() === 0 ? resolveLength(NAVBAR_CLEARANCE) : toolbarHeight;
 	// The band below the composer, mirroring the `max()` in its `top` rule, with
 	// the toolbar's share swapped for `COMPOSING_BAND` while composing. Includes
 	// the leaf's bottom gap (published by `publishGeometry`), or a drawer chat
@@ -313,7 +322,11 @@ function portalComposer(node: HTMLElement) {
 	const leafBottomGap = () =>
 		Number.parseFloat(composer?.style.getPropertyValue("--s2b-leaf-bottom-gap") ?? "") || 0;
 	const band = (keyboard: number, isComposing: boolean) =>
-		Math.max(keyboard + (isComposing && !keepsNativeToolbar() ? COMPOSING_BAND : toolbarHeight), 52 + safeBottom, leafBottomGap());
+		Math.max(
+			keyboard + (isComposing && !keepsNativeToolbar() ? COMPOSING_BAND : toolbarHeight),
+			navbarClearance,
+			leafBottomGap(),
+		);
 
 	// Core's toolbar technique: the element is already at its end position, so
 	// offset it back by the distance travelled and transition the offset away.
@@ -401,6 +414,7 @@ function portalComposer(node: HTMLElement) {
 		keyboardObserver = new MutationObserver(() => {
 			const keyboard = readKeyboardHeight();
 			if (keyboard === lastKeyboard) return;
+			if (keyboard === 0) navbarClearance = resolveLength(NAVBAR_CLEARANCE);
 			const offset = band(keyboard, composing) - band(lastKeyboard, composing);
 			lastKeyboard = keyboard;
 			slideComposer(el, offset);
@@ -675,6 +689,24 @@ function portalComposer(node: HTMLElement) {
      `--s2b-view-top` is published by `portalComposer` (the leaf's own top edge,
      sampled while the keyboard is down); the bottom edge matches the composer's
      so the two stay flush. */
+  /* The space the floating navbar takes with the keyboard down. Core's native
+     Android chrome has a taller bar and does not expose the system inset through
+     `env()`, only through its own variable; that variable includes the keyboard
+     while it is up, which lands on the native toolbar's top edge, the same band
+     the toolbar rule gives. `portalComposer` reads it through its probe. */
+  :global(.is-mobile :is(.s2b-chat-root, .s2b-composer-portaled, .s2b-navbar-clearance-probe)) {
+    --s2b-navbar-clearance: calc(52px + env(safe-area-inset-bottom));
+  }
+
+  :global(
+      body.is-mobile.has-native-chrome.is-android
+        :is(.s2b-chat-root, .s2b-composer-portaled, .s2b-navbar-clearance-probe)
+    ) {
+    --s2b-navbar-clearance: calc(
+      var(--navbar-height, 64px) + var(--safe-area-inset-bottom, 0px)
+    );
+  }
+
   :global(.is-mobile) .s2b-chat-root {
     position: absolute;
     inset: 0;
@@ -684,7 +716,7 @@ function portalComposer(node: HTMLElement) {
       100vh - var(--s2b-view-top, 0px) -
         max(
           calc(var(--keyboard-height, 0px) + var(--mobile-toolbar-height, 52px)),
-          calc(52px + env(safe-area-inset-bottom)),
+          var(--s2b-navbar-clearance),
           var(--s2b-leaf-bottom-gap, 0px)
         )
     );
@@ -698,7 +730,7 @@ function portalComposer(node: HTMLElement) {
      The bottom edge differs by keyboard state, because a different core element
      owns that band each time: with the keyboard UP it is `.mobile-toolbar`
      (`--mobile-toolbar-height`), with it DOWN it is the floating
-     `.mobile-navbar` (52px + the safe-area inset, landing us 2px above the
+     `.mobile-navbar` (`--s2b-navbar-clearance`, landing us 2px above the
      navbar top — the same clearance this view had before the composer was
      portaled). `max()` picks whichever edge is higher without a conditional.
      A third term, `--s2b-leaf-bottom-gap`, covers a leaf that ends above both
@@ -739,7 +771,7 @@ function portalComposer(node: HTMLElement) {
       100vh - var(--s2b-composer-height, 0px) -
         max(
           calc(var(--keyboard-height, 0px) + var(--mobile-toolbar-height, 52px)),
-          calc(52px + env(safe-area-inset-bottom)),
+          var(--s2b-navbar-clearance),
           var(--s2b-leaf-bottom-gap, 0px)
         )
     );
@@ -752,7 +784,7 @@ function portalComposer(node: HTMLElement) {
       100vh - var(--s2b-view-top, 0px) -
         max(
           calc(var(--keyboard-height, 0px) + var(--mobile-toolbar-height, 52px)),
-          calc(52px + env(safe-area-inset-bottom)),
+          var(--s2b-navbar-clearance),
           var(--s2b-leaf-bottom-gap, 0px)
         )
     );
@@ -763,16 +795,16 @@ function portalComposer(node: HTMLElement) {
      toolbar's band (`--mobile-toolbar-height`) gets `COMPOSING_BAND` instead —
      set on the composer and the chat root only, never the document root, whose
      variable changes restyle the whole page. Keep the value in sync with
-     `COMPOSING_BAND`; neither applies under the native iOS chrome (see
+     `COMPOSING_BAND`; neither applies under the native chrome (see
      `keepsNativeToolbar`). */
-  :global(body.s2b-chat-composing:not(.has-native-chrome.is-ios) .mobile-toolbar),
-  :global(body.s2b-chat-composing:not(.has-native-chrome.is-ios) .mobile-toolbar-spacer) {
+  :global(body.s2b-chat-composing:not(.has-native-chrome) .mobile-toolbar),
+  :global(body.s2b-chat-composing:not(.has-native-chrome) .mobile-toolbar-spacer) {
     display: none;
   }
 
-  :global(body.is-mobile:not(.has-native-chrome.is-ios) .s2b-chat-root.s2b-composing),
+  :global(body.is-mobile:not(.has-native-chrome) .s2b-chat-root.s2b-composing),
   :global(
-      body.is-mobile:not(.has-native-chrome.is-ios) .s2b-chat-input-container.s2b-composer-portaled.s2b-composing
+      body.is-mobile:not(.has-native-chrome) .s2b-chat-input-container.s2b-composer-portaled.s2b-composing
     ) {
     --mobile-toolbar-height: -14px;
   }

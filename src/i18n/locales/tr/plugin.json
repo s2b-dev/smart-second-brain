@@ -9,6 +9,9 @@
 		"next_pending_change": "Sonraki bekleyen değişiklik",
 		"previous_pending_change": "Önceki bekleyen değişiklik"
 	},
+	"mobile": {
+		"plus_menu_chat": "Sohbet"
+	},
 	"chat_file_menu": {
 		"rename": "Sohbeti yeniden adlandır",
 		"rename_button": "Yeniden adlandır",

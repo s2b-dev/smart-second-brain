@@ -1,6 +1,7 @@
 import type { App, Menu } from "obsidian";
 import { describe, expect, it, vi } from "vitest";
 import {
+	ANDROID_MENU_SYMBOL,
 	installMobileNewChatEntryPoints,
 	MENU_ICON,
 	QUICK_ACTION_ID,
@@ -58,30 +59,25 @@ function fakeMobileApp() {
 		unregisterQuickAction: vi.fn((id: string) => registered.delete(id)),
 	};
 	const refreshBarMenus = vi.fn();
-	const sent: unknown[] = [];
-	const bridgePost = vi.fn((message: unknown) => {
-		sent.push(structuredClone(message));
-	});
-	const handler = { postMessage: bridgePost };
 	const app = {
 		mobileNavbar: navbar,
 		mobileQuickActions: quickActions,
-		nativeChrome: { handler, menus: { refreshBarMenus } },
+		nativeChrome: { menus: { refreshBarMenus } },
 	};
-	return { app: app as unknown as App, navbar, registered, quickActions, refreshBarMenus, handler, bridgePost, sent };
+	return { app: app as unknown as App, navbar, registered, quickActions, refreshBarMenus };
 }
 
 const items = (menu: Menu) => (menu as unknown as { items: FakeItem[] }).items;
 
 describe("installMobileNewChatEntryPoints", () => {
-	it("appends New chat to the plus-button menu and refreshes the native bar", () => {
+	it("appends Chat to the plus-button menu and refreshes the native bar", () => {
 		const { app, navbar, refreshBarMenus } = fakeMobileApp();
 		const onNewChat = vi.fn();
-		installMobileNewChatEntryPoints(app, { title: "New chat", onNewChat, isIos: true });
+		installMobileNewChatEntryPoints(app, { menuTitle: "Chat", quickActionTitle: "New chat", onNewChat });
 
 		expect(refreshBarMenus).toHaveBeenCalledTimes(1);
 		const menu = navbar.createNewMenu();
-		expect(items(menu).map((i) => i.title)).toEqual(["New note", "New tab", "New chat"]);
+		expect(items(menu).map((i) => i.title)).toEqual(["New note", "New tab", "Chat"]);
 		const added = items(menu)[2];
 		expect(added?.icon).toBe(MENU_ICON);
 		added?.onClick?.();
@@ -91,7 +87,7 @@ describe("installMobileNewChatEntryPoints", () => {
 	it("registers a home-screen quick action that starts a chat", () => {
 		const { app, registered } = fakeMobileApp();
 		const onNewChat = vi.fn();
-		installMobileNewChatEntryPoints(app, { title: "New chat", onNewChat, isIos: true });
+		installMobileNewChatEntryPoints(app, { menuTitle: "Chat", quickActionTitle: "New chat", onNewChat });
 
 		const spec = registered.get(QUICK_ACTION_ID);
 		expect(spec).toMatchObject({ title: "New chat", iconName: NEW_CHAT_SF_SYMBOL });
@@ -102,7 +98,11 @@ describe("installMobileNewChatEntryPoints", () => {
 	it("cleanup restores the original menu, unregisters the action and refreshes again", () => {
 		const { app, navbar, registered, refreshBarMenus } = fakeMobileApp();
 		const original = navbar.createNewMenu;
-		const cleanup = installMobileNewChatEntryPoints(app, { title: "New chat", onNewChat: vi.fn(), isIos: true });
+		const cleanup = installMobileNewChatEntryPoints(app, {
+			menuTitle: "Chat",
+			quickActionTitle: "New chat",
+			onNewChat: vi.fn(),
+		});
 		expect(navbar.createNewMenu).not.toBe(original);
 
 		cleanup();
@@ -113,7 +113,11 @@ describe("installMobileNewChatEntryPoints", () => {
 
 	it("cleanup leaves a later wrapper in place but stops adding the item", () => {
 		const { app, navbar } = fakeMobileApp();
-		const cleanup = installMobileNewChatEntryPoints(app, { title: "New chat", onNewChat: vi.fn(), isIos: true });
+		const cleanup = installMobileNewChatEntryPoints(app, {
+			menuTitle: "Chat",
+			quickActionTitle: "New chat",
+			onNewChat: vi.fn(),
+		});
 		const ours = navbar.createNewMenu;
 		const theirs = vi.fn(function (this: unknown) {
 			return ours.call(this);
@@ -128,80 +132,81 @@ describe("installMobileNewChatEntryPoints", () => {
 
 	it("does nothing on desktop, where the mobile internals are null", () => {
 		const app = { mobileNavbar: null, mobileQuickActions: null, nativeChrome: null } as unknown as App;
-		const cleanup = installMobileNewChatEntryPoints(app, { title: "New chat", onNewChat: vi.fn(), isIos: true });
+		const cleanup = installMobileNewChatEntryPoints(app, {
+			menuTitle: "Chat",
+			quickActionTitle: "New chat",
+			onNewChat: vi.fn(),
+		});
 		expect(() => cleanup()).not.toThrow();
 	});
 
 	it("still installs the menu item when the quick-action API is missing", () => {
 		const { app, navbar } = fakeMobileApp();
 		(app as unknown as { mobileQuickActions: unknown }).mobileQuickActions = {};
-		installMobileNewChatEntryPoints(app, { title: "New chat", onNewChat: vi.fn(), isIos: true });
-		expect(items(navbar.createNewMenu()).map((i) => i.title)).toContain("New chat");
+		installMobileNewChatEntryPoints(app, { menuTitle: "Chat", quickActionTitle: "New chat", onNewChat: vi.fn() });
+		expect(items(navbar.createNewMenu()).map((i) => i.title)).toContain("Chat");
+	});
+});
+
+/** Core rebuilds the button and the option list on every render. */
+function fakeAndroidChrome() {
+	const corePick = vi.fn();
+	const chrome = {
+		sources: new Map<string, { pick: (id: string) => void }>(),
+		requestPost: vi.fn(),
+		getAndroidToolbar(this: { sources: Map<string, { pick: (id: string) => void }> }, hidden: boolean) {
+			this.sources.set("navbar:new", { pick: corePick });
+			return {
+				hidden,
+				fab: {
+					id: "navbar:new",
+					options: [{ id: "file-explorer:new-file", title: "Note", symbol: "edit_square" }],
+				},
+			};
+		},
+	};
+	const app = { mobileNavbar: null, mobileQuickActions: null, nativeChrome: chrome } as unknown as App;
+	return { app, chrome, corePick };
+}
+
+describe("Android's native plus button", () => {
+	const install = (app: App, onNewChat = vi.fn()) =>
+		installMobileNewChatEntryPoints(app, { menuTitle: "Chat", quickActionTitle: "New chat", onNewChat });
+
+	it("offers Chat once per render and answers only its own id", () => {
+		const { app, chrome, corePick } = fakeAndroidChrome();
+		const onNewChat = vi.fn();
+		install(app, onNewChat);
+		expect(chrome.requestPost).toHaveBeenCalledTimes(1);
+
+		chrome.getAndroidToolbar(false);
+		const toolbar = chrome.getAndroidToolbar(true);
+		expect(toolbar.hidden).toBe(true);
+		expect(toolbar.fab.options.map((o) => o.title)).toEqual(["Note", "Chat"]);
+		expect(toolbar.fab.options[1]).toEqual({ id: QUICK_ACTION_ID, title: "Chat", symbol: ANDROID_MENU_SYMBOL });
+
+		const button = chrome.sources.get("navbar:new")!;
+		button.pick(QUICK_ACTION_ID);
+		expect(onNewChat).toHaveBeenCalledTimes(1);
+		expect(corePick).not.toHaveBeenCalled();
+		button.pick("file-explorer:new-file");
+		expect(corePick).toHaveBeenCalledExactlyOnceWith("file-explorer:new-file");
+		expect(onNewChat).toHaveBeenCalledTimes(1);
 	});
 
-	describe("native menu icon (iOS)", () => {
-		const menuMessage = () => ({
-			menu: {
-				id: 1,
-				items: [
-					{ id: "0", title: "New note", symbol: "square.and.pencil" },
-					{ id: "1", title: "New chat", image: "iVBORw0KGgo=" },
-				],
-			},
-		});
+	it("adds no entry when it could not receive the tap", () => {
+		const { app, chrome } = fakeAndroidChrome();
+		install(app);
+		(chrome as { sources: unknown }).sources = { set: vi.fn(), get: () => undefined };
+		expect(chrome.getAndroidToolbar(false).fab.options.map((o) => o.title)).toEqual(["Note"]);
+	});
 
-		it("sends our item as the plus.bubble SF Symbol instead of a PNG", () => {
-			const { app, handler, sent } = fakeMobileApp();
-			installMobileNewChatEntryPoints(app, { title: "New chat", onNewChat: vi.fn(), isIos: true });
-
-			handler.postMessage(menuMessage());
-			const items = (sent[0] as ReturnType<typeof menuMessage>).menu.items;
-			expect(items[0]).toEqual({ id: "0", title: "New note", symbol: "square.and.pencil" });
-			expect(items[1]).toEqual({ id: "1", title: "New chat", symbol: NEW_CHAT_SF_SYMBOL });
-		});
-
-		it("leaves an item Obsidian already mapped to a symbol alone", () => {
-			const { app, handler, sent } = fakeMobileApp();
-			installMobileNewChatEntryPoints(app, { title: "New chat", onNewChat: vi.fn(), isIos: true });
-
-			handler.postMessage({ menu: { items: [{ title: "New chat", symbol: "bubble" }] } });
-			expect(sent[0]).toEqual({ menu: { items: [{ title: "New chat", symbol: "bubble" }] } });
-		});
-
-		it("passes other messages through untouched", () => {
-			const { app, handler, sent } = fakeMobileApp();
-			installMobileNewChatEntryPoints(app, { title: "New chat", onNewChat: vi.fn(), isIos: true });
-
-			handler.postMessage({ refreshMenus: true });
-			handler.postMessage(null);
-			expect(sent).toEqual([{ refreshMenus: true }, null]);
-		});
-
-		it("does not touch the bridge on Android", () => {
-			const { app, handler, bridgePost } = fakeMobileApp();
-			installMobileNewChatEntryPoints(app, { title: "New chat", onNewChat: vi.fn(), isIos: false });
-			expect(handler.postMessage).toBe(bridgePost);
-		});
-
-		it("cleanup restores the bridge, or turns ours off behind a later wrapper", () => {
-			const first = fakeMobileApp();
-			installMobileNewChatEntryPoints(first.app, { title: "New chat", onNewChat: vi.fn(), isIos: true })();
-			expect(first.handler.postMessage).toBe(first.bridgePost);
-
-			const second = fakeMobileApp();
-			const cleanup = installMobileNewChatEntryPoints(second.app, {
-				title: "New chat",
-				onNewChat: vi.fn(),
-				isIos: true,
-			});
-			const ours = second.handler.postMessage;
-			const theirs = vi.fn((message: unknown) => ours(message));
-			second.handler.postMessage = theirs;
-			cleanup();
-			expect(second.handler.postMessage).toBe(theirs);
-			second.handler.postMessage(menuMessage());
-			const items = (second.sent[0] as ReturnType<typeof menuMessage>).menu.items;
-			expect(items[1]).toEqual({ id: "1", title: "New chat", image: "iVBORw0KGgo=" });
-		});
+	it("cleanup removes the entry and re-renders the bar", () => {
+		const { app, chrome } = fakeAndroidChrome();
+		const original = chrome.getAndroidToolbar;
+		install(app)();
+		expect(chrome.getAndroidToolbar).toBe(original);
+		expect(chrome.requestPost).toHaveBeenCalledTimes(2);
+		expect(chrome.getAndroidToolbar(false).fab.options.map((o) => o.title)).toEqual(["Note"]);
 	});
 });

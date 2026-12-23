@@ -9,6 +9,9 @@
 		"next_pending_change": "Naslednja čakajoča sprememba",
 		"previous_pending_change": "Prejšnja čakajoča sprememba"
 	},
+	"mobile": {
+		"plus_menu_chat": "Klepet"
+	},
 	"chat_file_menu": {
 		"rename": "Preimenuj klepet",
 		"rename_button": "Preimenuj",
