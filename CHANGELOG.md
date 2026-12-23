@@ -25,6 +25,26 @@ to: `by @user` for whoever wrote the code (`(#553, by @lxsm)`), and a thanks
 to whoever opened an issue the change closed, bug report or feature request
 (`(#603, thanks to @user for #602)`).
 
+## 2.8.1 (2026-12-23)
+
+New chat shortcuts and a better-fitting chat for Obsidian 1.16 on mobile.
+
+### New
+- **Mobile: start a chat from the plus button.** On Obsidian 1.16, the menu behind the plus button has a **Chat** entry on iPhone and Android (#615, #622).
+- **Mobile: start a chat from the home screen.** Long-press the Obsidian app icon and pick **New chat** (#615).
+
+### Improvements
+- **Chat: the input fits Obsidian's native toolbar on iPhone.** With Obsidian 1.16, it sits right above the toolbar while you type, so the keyboard button no longer covers the send button (#615).
+- **Web search: better matching results with Keenable.** The agent can now tell Keenable what a search is for, and Keenable ranks the results by it (#619, thanks to @wshuai190 for #618).
+
+### Fixes
+- **Chat: new chats get their automatic title again.** With some OpenAI-compatible servers such as LM Studio, a chat could stay "New Chat" on desktop (#623, thanks to @mn9wd69784-lgtm for #621).
+- **Chat: Android's native bars no longer cover the input.** On Obsidian 1.16 they hid the send button and the rest of its button row (#622).
+- **Search: the mobile search button opens the plugin's search again.** With the override turned on, Obsidian 1.16 opened the quick switcher instead (#622).
+- **Mobile: the editing toolbar shows again after a chat.** It was missing in a note opened in the same tab as a chat (#622).
+- **Chat: New chat always puts the cursor in the input.** It didn't when an empty new chat was already open (#615).
+- **Settings: the tab highlight stays on the active tab on phones** (#614).
+
 ## 2.8.0 (2026-12-08)
 
 A diagnostics report for bug reports, and a fix for questions from the agent.
