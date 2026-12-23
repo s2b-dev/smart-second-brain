@@ -2019,11 +2019,9 @@ Rules:
 User message:
 ${userMessage}`;
 
-		// Use buffered transport mode for this non-streaming invoke call.
-		// Electron net.fetch can produce responses that some providers
-		// (e.g. OpenRouter) fail to parse, while the buffered requestUrl
-		// path always returns a well-formed JSON body. Scoped via run() so a
-		// concurrent stream's transport context is never disturbed.
+		// A non-streaming call gains nothing from the streaming transport, so use the
+		// buffered one. Scoped via run() so a concurrent stream's transport context is
+		// never disturbed.
 		const transportContext = createAiTransportContext("buffered", "generateTitle");
 
 		try {
