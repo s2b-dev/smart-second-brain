@@ -1,6 +1,7 @@
 import type { App, Menu } from "obsidian";
 import { describe, expect, it, vi } from "vitest";
 import {
+	ANDROID_MENU_SYMBOL,
 	installMobileNewChatEntryPoints,
 	MENU_ICON,
 	QUICK_ACTION_ID,
@@ -144,5 +145,68 @@ describe("installMobileNewChatEntryPoints", () => {
 		(app as unknown as { mobileQuickActions: unknown }).mobileQuickActions = {};
 		installMobileNewChatEntryPoints(app, { menuTitle: "Chat", quickActionTitle: "New chat", onNewChat: vi.fn() });
 		expect(items(navbar.createNewMenu()).map((i) => i.title)).toContain("Chat");
+	});
+});
+
+/** Core rebuilds the button and the option list on every render. */
+function fakeAndroidChrome() {
+	const corePick = vi.fn();
+	const chrome = {
+		sources: new Map<string, { pick: (id: string) => void }>(),
+		requestPost: vi.fn(),
+		getAndroidToolbar(this: { sources: Map<string, { pick: (id: string) => void }> }, hidden: boolean) {
+			this.sources.set("navbar:new", { pick: corePick });
+			return {
+				hidden,
+				fab: {
+					id: "navbar:new",
+					options: [{ id: "file-explorer:new-file", title: "Note", symbol: "edit_square" }],
+				},
+			};
+		},
+	};
+	const app = { mobileNavbar: null, mobileQuickActions: null, nativeChrome: chrome } as unknown as App;
+	return { app, chrome, corePick };
+}
+
+describe("Android's native plus button", () => {
+	const install = (app: App, onNewChat = vi.fn()) =>
+		installMobileNewChatEntryPoints(app, { menuTitle: "Chat", quickActionTitle: "New chat", onNewChat });
+
+	it("offers Chat once per render and answers only its own id", () => {
+		const { app, chrome, corePick } = fakeAndroidChrome();
+		const onNewChat = vi.fn();
+		install(app, onNewChat);
+		expect(chrome.requestPost).toHaveBeenCalledTimes(1);
+
+		chrome.getAndroidToolbar(false);
+		const toolbar = chrome.getAndroidToolbar(true);
+		expect(toolbar.hidden).toBe(true);
+		expect(toolbar.fab.options.map((o) => o.title)).toEqual(["Note", "Chat"]);
+		expect(toolbar.fab.options[1]).toEqual({ id: QUICK_ACTION_ID, title: "Chat", symbol: ANDROID_MENU_SYMBOL });
+
+		const button = chrome.sources.get("navbar:new")!;
+		button.pick(QUICK_ACTION_ID);
+		expect(onNewChat).toHaveBeenCalledTimes(1);
+		expect(corePick).not.toHaveBeenCalled();
+		button.pick("file-explorer:new-file");
+		expect(corePick).toHaveBeenCalledExactlyOnceWith("file-explorer:new-file");
+		expect(onNewChat).toHaveBeenCalledTimes(1);
+	});
+
+	it("adds no entry when it could not receive the tap", () => {
+		const { app, chrome } = fakeAndroidChrome();
+		install(app);
+		(chrome as { sources: unknown }).sources = { set: vi.fn(), get: () => undefined };
+		expect(chrome.getAndroidToolbar(false).fab.options.map((o) => o.title)).toEqual(["Note"]);
+	});
+
+	it("cleanup removes the entry and re-renders the bar", () => {
+		const { app, chrome } = fakeAndroidChrome();
+		const original = chrome.getAndroidToolbar;
+		install(app)();
+		expect(chrome.getAndroidToolbar).toBe(original);
+		expect(chrome.requestPost).toHaveBeenCalledTimes(2);
+		expect(chrome.getAndroidToolbar(false).fab.options.map((o) => o.title)).toEqual(["Note"]);
 	});
 });

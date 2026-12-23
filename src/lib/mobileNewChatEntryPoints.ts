@@ -10,11 +10,15 @@ import type { App, Menu } from "obsidian";
  *   native side caches each button's menu; it only rebuilds them when the app
  *   posts `refreshMenus`, which `app.nativeChrome.menus.refreshBarMenus()` does.
  *   Without that refresh, a patch installed after the first render shows the
- *   stale menu (verified on-device). Android's floating button reads the list
- *   from a module-private function instead, so there the patch is inert.
- *   The item follows its neighbours there ("Note", "Base", "Canvas"): a bare
+ *   stale menu (verified on-device). The item follows its neighbours there ("Note", "Base", "Canvas"): a bare
  *   noun and an icon from Obsidian's Lucide-to-SF-Symbol table. An icon missing
  *   from that table is sent as a PNG that looks heavier than the others.
+ * - **The same button under Android's native chrome** doesn't use that menu.
+ *   `app.nativeChrome.getAndroidToolbar()` describes the bar for the native side
+ *   on every render, with the button's entries as plain `{ id, title, symbol }`
+ *   options, and a tap comes back as `pick(id)` on the button it registered in
+ *   `nativeChrome.sources`. We wrap that method, append our option and answer its
+ *   id (verified on an emulator).
  * - **Home-screen quick actions** (long-press the app icon), via
  *   `app.mobileQuickActions.registerQuickAction`. Core registers New note and
  *   Daily note the same way. It must be registered synchronously during
@@ -30,6 +34,8 @@ export const NEW_CHAT_SF_SYMBOL = "plus.bubble";
 export const QUICK_ACTION_ID = "smart-second-brain:new-chat";
 /** Obsidian 1.16.2 maps this to the `bubble.left` SF Symbol on iOS. */
 export const MENU_ICON = "message-square";
+/** Material symbol for the Android button; what Obsidian maps `MENU_ICON` to there. */
+export const ANDROID_MENU_SYMBOL = "chat_bubble";
 
 interface MobileNavbar {
 	createNewMenu?: (...args: unknown[]) => Menu;
@@ -46,10 +52,25 @@ interface MobileQuickActions {
 	unregisterQuickAction?: (id: string) => void;
 }
 
+interface AndroidToolbar {
+	fab?: { id?: string; options?: Array<{ id: string; title: string; symbol?: string }> } | null;
+}
+
+interface NativeButton {
+	pick?: (id: string) => void;
+}
+
+interface NativeChrome {
+	menus?: { refreshBarMenus?: () => void };
+	getAndroidToolbar?: (...args: unknown[]) => AndroidToolbar | null;
+	sources?: Map<string, NativeButton>;
+	requestPost?: () => void;
+}
+
 interface MobileInternals {
 	mobileNavbar?: MobileNavbar | null;
 	mobileQuickActions?: MobileQuickActions | null;
-	nativeChrome?: { menus?: { refreshBarMenus?: () => void } } | null;
+	nativeChrome?: NativeChrome | null;
 }
 
 export interface NewChatEntryPointOptions {
@@ -101,6 +122,42 @@ function hookPlusMenu(internals: MobileInternals, options: NewChatEntryPointOpti
 	};
 }
 
+function hookAndroidPlusButton(internals: MobileInternals, options: NewChatEntryPointOptions): (() => void) | null {
+	const chrome = internals.nativeChrome;
+	const original = chrome?.getAndroidToolbar;
+	if (!chrome || typeof original !== "function") return null;
+
+	let active = true;
+	const answered = new WeakSet<NativeButton>();
+	const ours = function (this: NativeChrome, ...args: unknown[]): AndroidToolbar | null {
+		const toolbar = original.apply(this, args);
+		const fab = toolbar?.fab;
+		if (!active || !fab?.id || !Array.isArray(fab.options)) return toolbar;
+		// Without the button that receives the tap, our entry would do nothing.
+		const button = this.sources?.get(fab.id);
+		if (!button || typeof button.pick !== "function") return toolbar;
+		if (!answered.has(button)) {
+			answered.add(button);
+			const pick = button.pick;
+			button.pick = function (this: NativeButton, id: string) {
+				if (active && id === QUICK_ACTION_ID) options.onNewChat();
+				else pick.call(this, id);
+			};
+		}
+		fab.options.push({ id: QUICK_ACTION_ID, title: options.menuTitle, symbol: ANDROID_MENU_SYMBOL });
+		return toolbar;
+	};
+	chrome.getAndroidToolbar = ours;
+	chrome.requestPost?.();
+
+	return () => {
+		active = false;
+		// As in `hookPlusMenu`: only undo our own wrapper.
+		if (chrome.getAndroidToolbar === ours) chrome.getAndroidToolbar = original;
+		chrome.requestPost?.();
+	};
+}
+
 function hookQuickAction(internals: MobileInternals, options: NewChatEntryPointOptions): (() => void) | null {
 	const quickActions = internals.mobileQuickActions;
 	if (
@@ -126,7 +183,7 @@ function hookQuickAction(internals: MobileInternals, options: NewChatEntryPointO
 export function installMobileNewChatEntryPoints(app: App, options: NewChatEntryPointOptions): () => void {
 	const internals = app as unknown as MobileInternals;
 	const cleanups: Array<() => void> = [];
-	for (const hook of [hookPlusMenu, hookQuickAction]) {
+	for (const hook of [hookPlusMenu, hookAndroidPlusButton, hookQuickAction]) {
 		try {
 			const cleanup = hook(internals, options);
 			if (cleanup) cleanups.push(cleanup);
