@@ -450,5 +450,12 @@ export class EmbeddableMarkdownEditor {
 
 		this.containerEl.empty();
 		this.baseEditor.destroy();
+
+		// The focus handlers made this the workspace's active editor, and nothing
+		// else clears that when a note opens in the chat's own leaf: Obsidian went
+		// on asking the dead editor for focus, so the note got no mobile toolbar.
+		// Last, because emptying the container can still move focus.
+		const workspace = this.app.workspace as { unsetActiveEditor?: (owner: unknown) => void };
+		workspace.unsetActiveEditor?.(this.baseEditor.owner);
 	}
 }
