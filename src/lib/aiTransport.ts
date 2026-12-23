@@ -173,10 +173,38 @@ function toHeaderRecord(headers: HeadersInit | undefined): Record<string, string
 	return result;
 }
 
+/**
+ * Copies the headers of a response that lives in Electron's main process.
+ *
+ * `electron.remote` hands back a proxy, and the usual ways of copying `Headers`
+ * all lose the entries without an error: `new Headers(proxy)` finds no own keys
+ * and comes back empty, symbols don't cross the bridge so the proxy isn't
+ * iterable, and `forEach` runs its callback only after it has returned. Stepping
+ * the iterator by hand works, since each `next()` is a synchronous round trip.
+ *
+ * Losing them broke every non-streaming call: without `content-type` the OpenAI
+ * SDK returns the JSON body as a plain string, so LangChain finds no `choices`
+ * and throws "Cannot read properties of undefined (reading 'message')" (#621).
+ */
+function copyHeaderEntries(headers: unknown): Headers | null {
+	const source = headers as { entries?: () => Iterator<[string, string]> } | null | undefined;
+	if (typeof source?.entries !== "function") return null;
+
+	const copy = new Headers();
+	const entries = source.entries();
+	for (let step = entries.next(); !step.done; step = entries.next()) {
+		copy.append(step.value[0], step.value[1]);
+	}
+	return copy;
+}
+
 function normalizeResponseHeaders(headers: unknown): Headers {
 	if (headers instanceof Headers) {
 		return headers;
 	}
+
+	const copied = copyHeaderEntries(headers);
+	if (copied) return copied;
 
 	try {
 		return new Headers(headers as HeadersInit);
@@ -689,10 +717,7 @@ export function createAiProviderFetch(providerId: string): typeof fetch {
 /**
  * Fetch implementation that always routes through Obsidian's buffered `requestUrl`
  * (never Electron's `net.fetch`). Subagent models are invoked non-streaming (via the
- * deepagents `task` tool's `.invoke()`), and the LiteLLM/OpenAI-compatible endpoints
- * used here return an empty body for a non-streaming request served over `net.fetch` —
- * which surfaces as "Cannot read properties of undefined (reading 'message')" inside
- * `BaseChatModel.invoke`. Routing through `requestUrl` returns a usable buffered body.
+ * deepagents `task` tool's `.invoke()`), so they gain nothing from a streaming transport.
  * Pair with `disableStreaming: true` on the model (see chatProviders) so LangChain
  * actually takes the non-streaming path.
  */

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { performAiFetch } from "../../src/lib/aiTransport";
+import { createTransportedChatOpenAI } from "../../src/providers/chatProviders";
 
 /**
  * Regression for #472: `electron.remote.net.fetch` runs in the main process, so
@@ -43,6 +44,34 @@ function openStream(onCancel: (reason?: unknown) => void): ReadableStream<Uint8A
 			onCancel(reason);
 		},
 	});
+}
+
+/**
+ * `Headers` as `@electron/remote` presents them: methods live on the prototype
+ * chain, symbols don't cross the bridge, and a callback runs only after the call
+ * that took it has returned.
+ */
+function remoteHeaders(init: Record<string, string>): Headers {
+	const real = new Headers(init);
+	return Object.create({
+		get: (name: string) => real.get(name),
+		forEach: (callback: (value: string, key: string) => void) => {
+			setTimeout(() => real.forEach((value, key) => callback(value, key)), 0);
+		},
+		entries: () => {
+			const entries = [...real.entries()][Symbol.iterator]();
+			return { next: () => entries.next() };
+		},
+	}) as Headers;
+}
+
+function remoteJsonResponse(body: unknown): Response {
+	const response = new Response(JSON.stringify(body), { status: 200 });
+	Object.defineProperty(response, "headers", {
+		value: remoteHeaders({ "content-type": "application/json; charset=utf-8", "retry-after": "3" }),
+		configurable: true,
+	});
+	return response;
 }
 
 describe("performAiFetch over electron.remote.net.fetch", () => {
@@ -147,5 +176,38 @@ describe("performAiFetch over electron.remote.net.fetch", () => {
 		} finally {
 			window.fetch = originalFetch;
 		}
+	});
+
+	it.each([
+		["without a signal", undefined],
+		["with a signal", new AbortController().signal],
+	])("keeps the response headers across the bridge %s (#621)", async (_label, signal) => {
+		remoteFetch.mockImplementation(async () => remoteJsonResponse({}));
+
+		const response = await performAiFetch("p", URL, { signal });
+
+		expect(response.headers.get("content-type")).toBe("application/json; charset=utf-8");
+		expect(response.headers.get("retry-after")).toBe("3");
+	});
+
+	it("parses a non-streaming completion on the default transport (#621)", async () => {
+		remoteFetch.mockImplementation(async () =>
+			remoteJsonResponse({
+				id: "c1",
+				object: "chat.completion",
+				created: 1,
+				model: "m",
+				choices: [{ index: 0, message: { role: "assistant", content: "Short title" }, finish_reason: "stop" }],
+			}),
+		);
+		const model = createTransportedChatOpenAI("p", {
+			model: "m",
+			apiKey: "test",
+			configuration: { baseURL: "http://127.0.0.1:9/v1", dangerouslyAllowBrowser: true },
+		});
+
+		const message = await model.invoke([{ role: "user", content: "hi" }]);
+
+		expect(message.content).toBe("Short title");
 	});
 });

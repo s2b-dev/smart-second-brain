@@ -313,9 +313,8 @@ export function createTransportedChatOpenAI(
 /**
  * Subagent variant of {@link createTransportedChatOpenAI}: buffered `requestUrl`
  * transport + `disableStreaming: true`. Subagents are invoked non-streaming (via the
- * deepagents `task` tool), and the endpoints used here return an empty body for a
- * non-streaming request over Electron's `net.fetch`. Both pieces are required — the
- * flag makes LangChain take the non-streaming path, the buffered fetch returns a body.
+ * deepagents `task` tool). The flag makes LangChain take the non-streaming path even
+ * when a streaming callback handler is inherited from the parent run.
  */
 export function createBufferedTransportedChatOpenAI(
 	providerId: string,
