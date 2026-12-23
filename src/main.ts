@@ -601,14 +601,14 @@ export default class SecondBrainPlugin extends Plugin {
 			callback: async () => await this.agentManager.createNewChat(),
 		});
 
-		// "New chat" in the mobile plus-button menu and the home-screen quick
+		// A new chat from the mobile plus-button menu and the home-screen quick
 		// actions. Synchronous on purpose: a cold launch from the quick action
 		// fires it once, right after plugins load. No-op on desktop.
 		this.register(
 			installMobileNewChatEntryPoints(this.app, {
-				title: t("plugin.commands.new_chat"),
+				menuTitle: t("plugin.mobile.plus_menu_chat"),
+				quickActionTitle: t("plugin.commands.new_chat"),
 				onNewChat: () => void this.agentManager.createNewChat(),
-				isIos: Platform.isIosApp,
 			}),
 		);
 

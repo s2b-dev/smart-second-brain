@@ -9,6 +9,9 @@
 		"next_pending_change": "Próxima alteração pendente",
 		"previous_pending_change": "Alteração pendente anterior"
 	},
+	"mobile": {
+		"plus_menu_chat": "Chat"
+	},
 	"chat_file_menu": {
 		"rename": "Renomear chat",
 		"rename_button": "Renomear",

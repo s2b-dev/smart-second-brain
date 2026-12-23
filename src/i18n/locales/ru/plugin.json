@@ -9,6 +9,9 @@
 		"next_pending_change": "Следующее ожидающее изменение",
 		"previous_pending_change": "Предыдущее ожидающее изменение"
 	},
+	"mobile": {
+		"plus_menu_chat": "Чат"
+	},
 	"chat_file_menu": {
 		"rename": "Переименовать чат",
 		"rename_button": "Переименовать",

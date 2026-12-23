@@ -9,6 +9,9 @@
 		"next_pending_change": "Nächste ausstehende Änderung",
 		"previous_pending_change": "Vorherige ausstehende Änderung"
 	},
+	"mobile": {
+		"plus_menu_chat": "Chat"
+	},
 	"chat_file_menu": {
 		"rename": "Chat umbenennen",
 		"rename_button": "Umbenennen",
