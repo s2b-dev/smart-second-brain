@@ -1571,4 +1571,29 @@ describe("notes the provider finds too large (#543)", () => {
 		);
 		expect(timedOut).toHaveLength(1);
 	});
+
+	it("cancelling while a timed-out retry batch waits sends no further request", async () => {
+		platform.isMobile = false;
+		configuredBatchSize = 4;
+		longContent = "Some sentence of the note. ".repeat(600);
+		vaultFiles = [file("long.md")];
+		let timeouts = 0;
+		embedDocuments.mockImplementation(async (texts: string[]) => {
+			if (texts.some((text) => text.length > 2_000)) {
+				throw Object.assign(new Error("input is too large to process"), { status: 400 });
+			}
+			timeouts++;
+			throw new DOMException("Request timed out after 60000ms", "TimeoutError");
+		});
+		const svc = await startService();
+		for (let i = 0; i < 100 && timeouts === 0; i++) await vi.advanceTimersByTimeAsync(100);
+		expect(timeouts).toBe(1);
+
+		const sent = embedDocuments.mock.calls.length;
+		svc.cancelIndexing(INDEX);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(embedDocuments).toHaveBeenCalledTimes(sent);
+		expect(rowsOf("long.md")).toEqual([]);
+		expect(indexStats.failedNotes ?? {}).toEqual({});
+	});
 });

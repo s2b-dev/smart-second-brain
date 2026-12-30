@@ -2168,11 +2168,14 @@ export class VectorStoreService {
 									note.content,
 									{ chunkSize: textSize(entry.embedText), error: entryError },
 									batchSize,
-									(texts) =>
-										this.embedWithCancellation(
+									async (texts) => {
+										// Cancelled between requests: send no further one.
+										if (aborted()) throw new DOMException("Indexing cancelled", "AbortError");
+										return this.embedWithCancellation(
 											inst,
 											this.embedDocumentsFor(embeddings, model, texts),
-										),
+										);
+									},
 									(size) => {
 										batchSize = size;
 									},
