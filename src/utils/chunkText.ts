@@ -155,7 +155,7 @@ function buildPrefix(title: string, headings: HeadingFrame[], maxPrefixChars: nu
 	while (frames.length > 0) {
 		const crumb = frames.map((h) => `${"#".repeat(Math.min(h.level, 6))} ${h.text}`).join("\n");
 		prefix = `${titleLine}\n${crumb}`;
-		if (prefix.length <= maxPrefixChars) return prefix;
+		if (textSize(prefix) <= maxPrefixChars) return prefix;
 		frames = frames.slice(1);
 	}
 	// Even the title alone may be long; the caller's budget guard handles that.
@@ -180,79 +180,120 @@ function splitParagraphs(content: string): string[] {
 }
 
 /**
- * Split text on sentence boundaries: whitespace that immediately follows a
- * sentence terminator (`.`, `!`, `?`). Equivalent to splitting on
- * `/(?<=[.!?])\s+/`, but written without regex lookbehind, which is unsupported
- * on iOS < 16.4 (and throws at parse time there).
+ * Characters that tokenize at about one token each: Chinese, Japanese and Korean
+ * script, plus CJK punctuation and full-width forms. Matched by Unicode script,
+ * so no language has to be detected and mixed-language text sizes correctly.
  */
-function splitOnSentences(text: string): string[] {
+const DENSE_CHAR_RE =
+	/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff00-\uffef]/gu;
+
+/** What one dense character counts for, where any other character counts 1. */
+const DENSE_CHAR_SIZE = 3;
+
+/**
+ * Size of a text against a chunk budget, in characters of ordinary text.
+ *
+ * Budgets are a token limit times 3 chars per token. That holds for Latin text,
+ * but CJK script runs at 1-2 chars per token, so a "2048-token" Korean chunk came
+ * out at 3100 (#543). Counting each dense character as 3 makes it one token.
+ * Text without such characters sizes to exactly its `length`.
+ */
+export function textSize(text: string): number {
+	let size = text.length;
+	for (const match of text.matchAll(DENSE_CHAR_RE)) size += DENSE_CHAR_SIZE - match[0].length;
+	return size;
+}
+
+/** Cut `text` after each match of `boundary`. The pieces concatenate back to `text`. */
+function splitAfter(text: string, boundary: RegExp): string[] {
 	const parts: string[] = [];
 	let start = 0;
-	// Match a terminator followed by one or more whitespace chars; the split
-	// point is *after* the terminator, and the whitespace run is dropped.
-	const boundary = /[.!?]\s+/g;
-	let m: RegExpExecArray | null;
-	// biome-ignore lint/suspicious/noAssignInExpressions: standard exec loop
-	while ((m = boundary.exec(text)) !== null) {
-		const cut = m.index + 1; // keep the terminator on the left part
+	for (const match of text.matchAll(boundary)) {
+		const cut = match.index + match[0].length;
 		parts.push(text.slice(start, cut));
-		start = cut + (m[0].length - 1); // skip the whitespace run
+		start = cut;
 	}
 	if (start < text.length) parts.push(text.slice(start));
 	return parts;
 }
 
 /**
- * Break a single oversized unit (a paragraph too large for the body budget)
- * into pieces no larger than `maxBodyChars`, preferring line, then sentence,
- * then hard character boundaries.
+ * Where an oversized paragraph may be cut, best first: lines, sentences, words.
+ *
+ * Chinese and Japanese put no space after a sentence terminator, so theirs ends a
+ * sentence on its own, together with any closing quote or bracket. Written without
+ * regex lookbehind, which throws at parse time on iOS < 16.4.
  */
-function splitOversizedUnit(unit: string, maxBodyChars: number): string[] {
-	if (unit.length <= maxBodyChars) return [unit];
+const SPLIT_BOUNDARIES = [/\n/g, /[.!?]\s+|[。！？｡]+[」』）】》〉”’]*\s*/g, /\s+/g];
 
-	// Try progressively finer separators: newline first, then sentence boundary.
-	const strategies: Array<{ split: (s: string) => string[]; joiner: string }> = [
-		{ split: (s) => s.split("\n"), joiner: "\n" },
-		{ split: splitOnSentences, joiner: " " },
-	];
-	for (const { split, joiner } of strategies) {
-		const parts = split(unit);
+/** Cut text into pieces within `maxSize` at character boundaries, keeping surrogate pairs whole. */
+function hardSplit(text: string, maxSize: number): string[] {
+	const pieces: string[] = [];
+	let current = "";
+	let size = 0;
+	for (const char of text) {
+		const charSize = textSize(char);
+		if (current && size + charSize > maxSize) {
+			pieces.push(current);
+			current = "";
+			size = 0;
+		}
+		current += char;
+		size += charSize;
+	}
+	if (current) pieces.push(current);
+	return pieces;
+}
+
+/**
+ * Break a single oversized unit (a paragraph too large for the body budget)
+ * into pieces no larger than `maxBodySize`, preferring line, then sentence,
+ * then word, then hard character boundaries.
+ */
+function splitOversizedUnit(unit: string, maxBodySize: number): string[] {
+	if (textSize(unit) <= maxBodySize) return [unit];
+
+	for (const boundary of SPLIT_BOUNDARIES) {
+		const parts = splitAfter(unit, boundary);
 		if (parts.length < 2) continue;
 
 		const packed: string[] = [];
 		let current = "";
+		let currentSize = 0;
+		const flush = () => {
+			const piece = current.trimEnd();
+			if (piece) packed.push(piece);
+			current = "";
+			currentSize = 0;
+		};
 		for (const part of parts) {
-			const candidate = current ? `${current}${joiner}${part}` : part;
-			if (candidate.length <= maxBodyChars) {
-				current = candidate;
-			} else {
-				if (current) packed.push(current);
-				// A single part may still be too large; recurse to the next separator.
-				current = part.length > maxBodyChars ? "" : part;
-				if (part.length > maxBodyChars) packed.push(...splitOversizedUnit(part, maxBodyChars));
+			// Trailing whitespace is trimmed if the piece ends here, so it need not fit.
+			const trimmedSize = textSize(part.trimEnd());
+			if (currentSize + trimmedSize > maxBodySize) flush();
+			if (trimmedSize > maxBodySize) {
+				// A single part may still be too large; recurse to the next boundary.
+				packed.push(...splitOversizedUnit(part.trimEnd(), maxBodySize));
+				continue;
 			}
+			current += part;
+			currentSize += textSize(part);
 		}
-		if (current) packed.push(current);
+		flush();
 		if (packed.length > 0) return packed;
 	}
 
-	// Last resort: hard character cut.
-	const pieces: string[] = [];
-	for (let i = 0; i < unit.length; i += maxBodyChars) {
-		pieces.push(unit.slice(i, i + maxBodyChars));
-	}
-	return pieces;
+	return hardSplit(unit, maxBodySize);
 }
 
 /**
  * Split note content into embedding-ready chunks.
  *
  * Each returned chunk's `content` already includes the title + header
- * breadcrumb prefix and is guaranteed to be `<= maxChars` in length.
+ * breadcrumb prefix and is guaranteed to be `<= maxChars` in {@link textSize}.
  *
  * @param content Raw note body (without the title).
  * @param title Note title (basename), prepended to every chunk.
- * @param maxChars Hard upper bound on the full chunk length (prefix + body).
+ * @param maxChars Hard upper bound on the full chunk's `textSize` (prefix + body): characters, with CJK ones counting 3.
  */
 export function chunkText(content: string, title: string, maxChars: number): TextChunk[] {
 	const titleLine = formatTitleLine(title);
@@ -291,12 +332,12 @@ export function chunkText(content: string, title: string, maxChars: number): Tex
 	// chunk per heading breadcrumb; it was simply unreachable for notes under the
 	// budget.
 	const single = trimmed ? `${titleLine}\n\n${trimmed}` : titleLine;
-	if (single.length <= maxChars && countSections(trimmed) <= 1) {
+	if (textSize(single) <= maxChars && countSections(trimmed) <= 1) {
 		return [{ content: single, chunkIndex: 0 }];
 	}
 
 	// Reserve at most ~40% of the budget for the prefix so the body always has room.
-	const maxPrefixChars = Math.max(titleLine.length, Math.floor(maxChars * 0.4));
+	const maxPrefixChars = Math.max(textSize(titleLine), Math.floor(maxChars * 0.4));
 
 	// `normalized`, not `content`: the raw text may use CRLF, which would leave a
 	// stray `\r` on every line and defeat the heading and fence matchers below.
@@ -368,7 +409,7 @@ export function chunkText(content: string, title: string, maxChars: number): Tex
 		const sectionHeadings = units[i].headings;
 		const prefix = buildPrefix(title, sectionHeadings, maxPrefixChars);
 		const separatorLen = 2; // "\n\n" between prefix and body
-		const maxBodyChars = Math.max(1, maxChars - prefix.length - separatorLen);
+		const maxBodyChars = Math.max(1, maxChars - textSize(prefix) - separatorLen);
 
 		const bodyParts: string[] = [];
 		let bodyLen = 0;
@@ -376,7 +417,8 @@ export function chunkText(content: string, title: string, maxChars: number): Tex
 		// Pack consecutive units of THIS section until the budget is hit.
 		while (i < units.length && headingsEqual(units[i].headings, sectionHeadings)) {
 			const unit = units[i];
-			if (unit.body.length > maxBodyChars) {
+			const unitSize = textSize(unit.body);
+			if (unitSize > maxBodyChars) {
 				// Oversized lone paragraph. If a chunk is already accumulating,
 				// close it first; otherwise hard-split this paragraph in place.
 				if (bodyParts.length > 0) break;
@@ -386,7 +428,7 @@ export function chunkText(content: string, title: string, maxChars: number): Tex
 				i++;
 				continue;
 			}
-			const addLen = unit.body.length + (bodyParts.length > 0 ? 2 : 0);
+			const addLen = unitSize + (bodyParts.length > 0 ? 2 : 0);
 			if (bodyLen + addLen > maxBodyChars) break;
 			bodyParts.push(unit.body);
 			bodyLen += addLen;
@@ -400,7 +442,7 @@ export function chunkText(content: string, title: string, maxChars: number): Tex
 
 	// Defensive: never return zero chunks for non-empty content.
 	if (chunks.length === 0) {
-		return [{ content: single.slice(0, maxChars), chunkIndex: 0 }];
+		return [{ content: hardSplit(single, maxChars)[0], chunkIndex: 0 }];
 	}
 	return chunks;
 }

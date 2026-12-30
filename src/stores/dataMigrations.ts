@@ -1,7 +1,7 @@
 import type { PluginData } from "../types/plugin";
 
 /** Increment this when making any breaking change to PluginData. Add a corresponding entry to MIGRATIONS. */
-export const CURRENT_SCHEMA_VERSION = 16;
+export const CURRENT_SCHEMA_VERSION = 17;
 
 type Migration = (data: PluginData) => void;
 
@@ -226,6 +226,13 @@ const MIGRATIONS: Migration[] = [
 	//            seedChatLocation first); drop it from the synced data.
 	(data) => {
 		Reflect.deleteProperty(data, "chatOpenLocation");
+	},
+	// v16 → v17: forget the notes embedding providers rejected. Many were refused only because
+	//            their Chinese, Japanese or Korean chunks came out over the model's limit (#543);
+	//            chunks are now sized for those scripts and split again when refused, but a
+	//            remembered note is skipped until edited, so it would never get the retry.
+	(data) => {
+		for (const index of data.embeddingIndexes ?? []) index.failedNotes = undefined;
 	},
 ];
 
