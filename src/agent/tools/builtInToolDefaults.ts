@@ -50,7 +50,7 @@ export function getReadContentDescription(hasImageProcessor: boolean, hasPdfProc
 // --- search_notes: the description depends on whether an embedding index exists ------------
 
 const SEARCH_NOTES_DESC_SHARED =
-	"Search through your Obsidian notes, or return recently opened notes. Returns structured JSON with matching file names, paths, tags, match reasons, short match snippets or headings, and metadata (properties/frontmatter), plus a count of results hidden by privacy rules. Use this to identify relevant notes before using other tools.";
+	"Search through your Obsidian notes, or return recently opened or edited notes. Returns structured JSON with matching file names, paths, tags, match reasons, short match snippets or headings, and metadata (properties/frontmatter), plus a count of results hidden by privacy rules. Use this to identify relevant notes before using other tools.";
 
 /** An embedding index exists, so all three retrieval strategies are usable. */
 const SEARCH_NOTES_DESC_EMBEDDINGS = `${SEARCH_NOTES_DESC_SHARED} Pick the retrieval strategy with \`algorithm\`: \`lexical\` (default, fast, exact keyword matching) is usually the right first attempt — escalate to \`semantic\` or \`hybrid\` when wording rather than content is the obstacle.`;

@@ -1339,3 +1339,87 @@ describe("content indexing", () => {
 		expect(listener).toHaveBeenCalledTimes(1);
 	});
 });
+
+/* --------------------------------------------------------------------------
+ * Recent notes
+ * ------------------------------------------------------------------------*/
+
+describe("recent notes", () => {
+	const MINUTE = 60 * 1000;
+	const paths = (store: PluginDataStore) => store.recentNotes.map((entry) => entry.path);
+
+	function rename(plugin: ReturnType<typeof createMockPlugin>, oldPath: string, newPath: string): void {
+		for (const [event, handler] of plugin.app.vault.on.mock.calls) {
+			if (event === "rename") handler({ path: newPath }, oldPath);
+		}
+	}
+
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-01-10T12:00:00Z") });
+		return () => vi.useRealTimers();
+	});
+
+	it("keeps a new note in the list, in place, when it is given its title", () => {
+		const { store, plugin } = makeStore();
+		store.recordRecentlyOpenedNote("Untitled.md");
+		const openedAt = store.recentNotes[0].lastOpenedAt;
+		vi.advanceTimersByTime(MINUTE);
+		store.recordRecentlyOpenedNote("Other.md");
+
+		rename(plugin, "Untitled.md", "My note.md");
+
+		expect(paths(store)).toEqual(["Other.md", "My note.md"]);
+		expect(store.recentNotes[1].lastOpenedAt).toBe(openedAt);
+	});
+
+	it("does not duplicate a path when a note is renamed onto a stale entry", () => {
+		const { store, plugin } = makeStore();
+		store.recordRecentlyOpenedNote("Plan.md");
+		vi.advanceTimersByTime(MINUTE);
+		store.recordRecentlyOpenedNote("Untitled.md");
+
+		rename(plugin, "Untitled.md", "Plan.md");
+
+		expect(paths(store)).toEqual(["Plan.md"]);
+	});
+
+	it("does not save when a note outside the list is renamed", () => {
+		const { store, plugin } = makeStore();
+		store.recordRecentlyOpenedNote("A.md");
+		plugin.saveData.mockClear();
+
+		rename(plugin, "B.md", "C.md");
+
+		expect(paths(store)).toEqual(["A.md"]);
+		expect(plugin.saveData).not.toHaveBeenCalled();
+	});
+
+	it("moves an edited note to the top immediately", () => {
+		const { store } = makeStore();
+		store.recordRecentlyOpenedNote("A.md");
+		vi.advanceTimersByTime(1000);
+		store.recordRecentlyOpenedNote("B.md");
+		vi.advanceTimersByTime(1000);
+
+		store.recordRecentlyEditedNote("A.md");
+
+		expect(paths(store)).toEqual(["A.md", "B.md"]);
+	});
+
+	it("does not write on every keystroke, but keeps a long edit fresh", () => {
+		const { store, plugin } = makeStore();
+		store.recordRecentlyOpenedNote("A.md");
+		plugin.saveData.mockClear();
+
+		vi.advanceTimersByTime(1000);
+		store.recordRecentlyEditedNote("A.md");
+		store.recordRecentlyEditedNote("A.md");
+		expect(plugin.saveData).not.toHaveBeenCalled();
+
+		vi.advanceTimersByTime(MINUTE);
+		store.recordRecentlyEditedNote("A.md");
+		store.recordRecentlyEditedNote("A.md");
+		expect(plugin.saveData).toHaveBeenCalledTimes(1);
+		expect(store.recentNotes[0].lastOpenedAt).toBe(Date.now());
+	});
+});

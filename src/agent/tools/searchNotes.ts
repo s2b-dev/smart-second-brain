@@ -487,7 +487,7 @@ export function createSearchNotesTool(app: App, agentId = "") {
 			// Telling the agent to "try a different search term" would send it
 			// reformulating a query that was never used.
 			payload.message = recentOnly
-				? "No recently opened notes to return. This is the recent-note history, not a search — a different query will not change it."
+				? "No recently opened or edited notes to return. This is the recent-note history, not a search — a different query will not change it."
 				: `No notes found matching "${query}". Try a different search term.`;
 			return JSON.stringify(payload);
 		}
@@ -530,7 +530,7 @@ export function createSearchNotesTool(app: App, agentId = "") {
 				.boolean()
 				.optional()
 				.describe(
-					"When true, ignore query text and return recently opened notes, optionally filtered by pathPrefix and tags.",
+					"When true, ignore query text and return recently opened or edited notes, optionally filtered by pathPrefix and tags.",
 				),
 			// Deliberately no `.min()`/`.max()`: Zod rejects the whole tool call before the
 			// handler runs, costing the agent a turn over a number it can only guess at.

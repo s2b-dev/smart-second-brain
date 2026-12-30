@@ -613,6 +613,14 @@ export default class SecondBrainPlugin extends Plugin {
 				this.pluginData.recordRecentlyOpenedNote(file.path);
 			}),
 		);
+		this.registerEvent(
+			this.app.workspace.on("editor-change", (editor, info) => {
+				// Also fires when an open note changes underneath the user (sync, an agent's
+				// edit); only typing, which needs focus, makes a note recent.
+				if (!info.file || !editor.hasFocus()) return;
+				this.pluginData.recordRecentlyEditedNote(info.file.path);
+			}),
+		);
 
 		// Each chat tab binds to its own thread path and renders its own session,
 		// so switching tabs no longer needs to move a global pointer. But a parked

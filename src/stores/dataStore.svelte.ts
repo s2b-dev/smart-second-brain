@@ -199,6 +199,13 @@ function createProviderState(templateId: ProviderTemplateId): StoredProviderStat
  */
 const MAX_RECENT_NOTES = 200;
 
+/**
+ * While the user keeps typing in the note that is already the most recent one, its
+ * timestamp is refreshed at most this often: `editor-change` fires per keystroke, and
+ * every record writes the plugin data file.
+ */
+const RECENT_EDIT_REFRESH_MS = 60 * 1000;
+
 // ---------------------------------------------------------------------------
 
 export const DEFAULT_SETTINGS: PluginData = {
@@ -358,6 +365,7 @@ export class PluginDataStore {
 					this.#data.privacyFilter = rewritten;
 					void this.saveSettings();
 				}
+				this.renameRecentNote(oldPath, file.path);
 			}),
 		);
 	}
@@ -1507,6 +1515,31 @@ export class PluginDataStore {
 	async clearRecentNotes(): Promise<void> {
 		this.#data.recentNotes = [];
 		await this.saveSettingsOrThrow();
+	}
+
+	/**
+	 * Carry a recent entry over to the note's new path. A new note is opened as
+	 * "Untitled" and renamed when the user types its title, so without this it would
+	 * drop out of the recent list until it is opened again.
+	 */
+	private renameRecentNote(oldPath: string, newPath: string): void {
+		const from = normalizePath(oldPath);
+		const to = normalizePath(newPath);
+		const entries = this.#data.recentNotes ?? [];
+		if (!entries.some((entry) => entry.path === from)) return;
+		this.#data.recentNotes = entries
+			// An entry already at the new path belonged to a file that is gone.
+			.filter((entry) => entry.path !== to)
+			.map((entry) => (entry.path === from ? { ...entry, path: to } : entry));
+		void this.saveSettings();
+	}
+
+	/** Count an edit by the user as activity on the note. Safe to call per keystroke. */
+	recordRecentlyEditedNote(path: string): void {
+		// Records are prepended, so the first entry is the most recent one.
+		const latest = this.#data.recentNotes?.[0];
+		if (latest?.path === normalizePath(path) && Date.now() - latest.lastOpenedAt < RECENT_EDIT_REFRESH_MS) return;
+		this.recordRecentlyOpenedNote(path);
 	}
 
 	recordRecentlyOpenedNote(path: string): void {
