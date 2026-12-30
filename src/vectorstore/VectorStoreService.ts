@@ -989,20 +989,25 @@ export class VectorStoreService {
 	 * large. The chunk budget is an estimate, and a local server's real limit
 	 * (llama.cpp's physical batch size) is reported nowhere, so halve until it
 	 * fits. Throws the last rejection when even the smallest chunks are refused.
+	 *
+	 * A batch that times out is halved too, as in `embedBatch`; `onBatchShrunk`
+	 * hands the size that is left to the caller, for its later requests.
 	 */
 	private async embedInSmallerChunks(
 		file: TFile,
 		content: string,
 		rejected: { chunkSize: number; error: unknown },
-		batchSize: number,
+		initialBatchSize: number,
 		embed: (texts: string[]) => Promise<number[][]>,
+		onBatchShrunk?: (batchSize: number) => void,
 	): Promise<{ chunks: TextChunk[]; vectors: number[][] }> {
 		let { chunkSize, error } = rejected;
+		let batchSize = initialBatchSize;
 		// The title rides on every chunk; leave at least as much room for the text.
 		const minBudget = Math.max(MIN_EMBED_CHUNK_CHARS, 2 * textSize(file.basename));
 		for (;;) {
-			const budget = Math.floor(chunkSize / 2);
-			if (budget < minBudget) throw error;
+			if (chunkSize <= minBudget) throw error;
+			const budget = Math.max(minBudget, Math.floor(chunkSize / 2));
 			const chunks = chunkText(content, file.basename, budget);
 			Logger.warn(
 				`[VectorStore] ${file.path} is too large for the model; retrying as ${chunks.length} smaller chunks`,
@@ -1012,7 +1017,17 @@ export class VectorStoreService {
 				const queue = [...chunks];
 				while (queue.length > 0) {
 					const batch = takeEmbeddingBatch(queue, batchSize, (chunk) => chunk.content);
-					const embedded = await embed(batch.map((chunk) => chunk.content));
+					let embedded: number[][];
+					try {
+						embedded = await embed(batch.map((chunk) => chunk.content));
+					} catch (batchError) {
+						if (!isRequestTimeoutError(batchError) || batch.length === 1) throw batchError;
+						batchSize = Math.ceil(batch.length / 2);
+						onBatchShrunk?.(batchSize);
+						queue.unshift(...batch);
+						await bulkPause(this.UNREACHABLE_RETRY_PAUSE_MS);
+						continue;
+					}
 					// By position, so a short answer leaves a hole instead of shifting the rest.
 					for (let i = 0; i < batch.length; i++) vectors.push(embedded?.[i] ?? []);
 				}
@@ -2158,6 +2173,9 @@ export class VectorStoreService {
 											inst,
 											this.embedDocumentsFor(embeddings, model, texts),
 										),
+									(size) => {
+										batchSize = size;
+									},
 								);
 							} catch (resplitError) {
 								entryError = resplitError;

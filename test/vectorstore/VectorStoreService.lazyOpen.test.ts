@@ -1532,4 +1532,43 @@ describe("notes the provider finds too large (#543)", () => {
 		expect(indexStats.failedNotes).toEqual({ "long.md": 1_000 });
 		expect(embedDocuments.mock.calls.length).toBeLessThan(10);
 	});
+
+	it("tries the smallest chunk size before giving up, when halving would step over it", async () => {
+		platform.isMobile = false;
+		// One chunk of ~700 characters: half is 350, under the 384 minimum.
+		longContent = "Some sentence of the note. ".repeat(25);
+		vaultFiles = [file("long.md")];
+		limitTo(384);
+		await startService();
+		await vi.advanceTimersByTimeAsync(30_000);
+
+		expect(rowsOf("long.md").length).toBeGreaterThan(1);
+		expect(indexStats.failedNotes ?? {}).toEqual({});
+	});
+
+	it("halves a smaller-chunk batch that times out, and keeps that size for the rest of the run", async () => {
+		platform.isMobile = false;
+		configuredBatchSize = 4;
+		longContent = "Some sentence of the note. ".repeat(600);
+		vaultFiles = [file("long.md"), ...["p", "q", "r", "s"].map((name) => file(`${name}.md`))];
+		// Refuses long inputs, and is too slow for more than two at once.
+		embedDocuments.mockImplementation(async (texts: string[]) => {
+			if (texts.some((text) => text.length > 2_000)) {
+				throw Object.assign(new Error("input is too large to process"), { status: 400 });
+			}
+			if (texts.length > 2) throw new DOMException("Request timed out after 60000ms", "TimeoutError");
+			return texts.map(() => [1, 0, 0]);
+		});
+		await startService();
+		await vi.advanceTimersByTimeAsync(60_000);
+
+		expect(rowsOf("long.md").length).toBeGreaterThanOrEqual(8);
+		expect(await stores.get(INDEX)?.countNotes()).toBe(5);
+		expect((await service?.getReport(INDEX))?.skippedFiles).toEqual([]);
+		// One timeout taught it the size; no later batch repeated it.
+		const timedOut = embedDocuments.mock.calls.filter(
+			([texts]) => texts.length > 2 && texts.every((text) => text.length <= 2_000),
+		);
+		expect(timedOut).toHaveLength(1);
+	});
 });
