@@ -133,7 +133,7 @@ function mergeRecentNotes(...collections: SearchResult[][]): SearchResult[] {
 	return Array.from(merged.values()).sort((left, right) => (right.score ?? 0) - (left.score ?? 0));
 }
 
-/** Get deduplicated recent notes from the user's recently opened history, optionally filtered. */
+/** Get deduplicated recent notes from the user's history of opened and edited notes, optionally filtered. */
 export function getRecentNotes(app: App, filter?: SearchFilter): SearchResult[] {
 	return mergeRecentNotes(getRecentlyOpenedNotes(app, filter));
 }

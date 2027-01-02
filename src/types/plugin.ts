@@ -33,11 +33,12 @@ export type SearchAlgorithm = "lexical" | "semantic" | "hybrid";
 
 export interface RecentNoteEntry {
 	path: string;
+	/** When the user last opened or edited the note. */
 	lastOpenedAt: number;
 }
 
 /**
- * How long after being opened a note still counts as "recent".
+ * How long after being opened or edited a note still counts as "recent".
  *
  * Recency is bounded by age rather than by a count of entries: a fixed-size
  * history evicts the morning's notes after a busy afternoon, and keeps a
