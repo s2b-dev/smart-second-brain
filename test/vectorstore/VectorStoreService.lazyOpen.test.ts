@@ -1464,3 +1464,136 @@ describe("document-side prefixes (EmbeddingGemma)", () => {
 		for (const text of embeddedTexts()) expect(text.startsWith(DOC_PREFIX)).toBe(false);
 	});
 });
+
+describe("notes the provider finds too large (#543)", () => {
+	/** A llama.cpp-like server: refuses the whole request if any input is over `limit` characters. */
+	const limitTo = (limit: number) =>
+		embedDocuments.mockImplementation(async (texts: string[]) => {
+			if (texts.some((text) => text.length > limit)) {
+				throw Object.assign(new Error("input (3102 tokens) is too large to process."), { status: 400 });
+			}
+			return texts.map(() => [1, 0, 0]);
+		});
+	afterEach(() => {
+		embedDocuments.mockImplementation(async (texts: string[]) => texts.map(() => [1, 0, 0]));
+	});
+	const rowsOf = (path: string) => [...(stores.get(INDEX)?.docs.values() ?? [])].filter((doc) => doc.path === path);
+
+	it("a build splits the note smaller until it fits, and stores it whole beside its neighbours", async () => {
+		platform.isMobile = false;
+		longContent = "Some sentence of the note. ".repeat(600); // ~16k chars: several chunks of 6144
+		vaultFiles = [file("a.md"), file("long.md"), file("z.md")];
+		limitTo(2_000);
+		await startService();
+		await vi.advanceTimersByTimeAsync(30_000);
+
+		const rows = rowsOf("long.md");
+		expect(rows.length).toBeGreaterThanOrEqual(8);
+		expect(rows.map((row) => row.chunkIndex).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual(rows.map((_, i) => i));
+		expect(await stores.get(INDEX)?.countNotes()).toBe(3);
+		expect(indexStats.failedNotes ?? {}).toEqual({});
+		expect((await service?.getReport(INDEX))?.skippedFiles).toEqual([]);
+		// Once re-embedded, the note's original chunks are not sent again.
+		const lastOversized = embedDocuments.mock.calls.findLastIndex(([texts]) => texts.some((t) => t.length > 2_000));
+		const firstSmall = embedDocuments.mock.calls.findIndex(
+			([texts]) => texts[0].includes("Some sentence") && texts.every((t) => t.length <= 2_000),
+		);
+		expect(lastOversized).toBeLessThan(firstSmall);
+	});
+
+	it("re-indexing one edited note splits it the same way", async () => {
+		platform.isMobile = false;
+		vaultFiles = [file("long.md")];
+		const svc = await startService();
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect(rowsOf("long.md")).toHaveLength(1);
+
+		longContent = "Some sentence of the note. ".repeat(600);
+		limitTo(2_000);
+		vaultFiles[0].stat.mtime = 2_000;
+		(svc as unknown as EventHooks).handleFileModify(vaultFiles[0]);
+		await vi.advanceTimersByTimeAsync(10_000);
+
+		const rows = rowsOf("long.md");
+		expect(rows.length).toBeGreaterThanOrEqual(8);
+		expect(rows.every((row) => row.mtime === 2_000)).toBe(true);
+	});
+
+	it("gives up on a note whose smallest chunks are still refused, and remembers it", async () => {
+		platform.isMobile = false;
+		longContent = "Some sentence of the note. ".repeat(100);
+		vaultFiles = [file("a.md"), file("long.md")];
+		limitTo(50);
+		await startService();
+		await vi.advanceTimersByTimeAsync(30_000);
+
+		expect(rowsOf("long.md")).toEqual([]);
+		expect(rowsOf("a.md")).toHaveLength(1);
+		expect(indexStats.failedNotes).toEqual({ "long.md": 1_000 });
+		expect(embedDocuments.mock.calls.length).toBeLessThan(10);
+	});
+
+	it("tries the smallest chunk size before giving up, when halving would step over it", async () => {
+		platform.isMobile = false;
+		// One chunk of ~700 characters: half is 350, under the 384 minimum.
+		longContent = "Some sentence of the note. ".repeat(25);
+		vaultFiles = [file("long.md")];
+		limitTo(384);
+		await startService();
+		await vi.advanceTimersByTimeAsync(30_000);
+
+		expect(rowsOf("long.md").length).toBeGreaterThan(1);
+		expect(indexStats.failedNotes ?? {}).toEqual({});
+	});
+
+	it("halves a smaller-chunk batch that times out, and keeps that size for the rest of the run", async () => {
+		platform.isMobile = false;
+		configuredBatchSize = 4;
+		longContent = "Some sentence of the note. ".repeat(600);
+		vaultFiles = [file("long.md"), ...["p", "q", "r", "s"].map((name) => file(`${name}.md`))];
+		// Refuses long inputs, and is too slow for more than two at once.
+		embedDocuments.mockImplementation(async (texts: string[]) => {
+			if (texts.some((text) => text.length > 2_000)) {
+				throw Object.assign(new Error("input is too large to process"), { status: 400 });
+			}
+			if (texts.length > 2) throw new DOMException("Request timed out after 60000ms", "TimeoutError");
+			return texts.map(() => [1, 0, 0]);
+		});
+		await startService();
+		await vi.advanceTimersByTimeAsync(60_000);
+
+		expect(rowsOf("long.md").length).toBeGreaterThanOrEqual(8);
+		expect(await stores.get(INDEX)?.countNotes()).toBe(5);
+		expect((await service?.getReport(INDEX))?.skippedFiles).toEqual([]);
+		// One timeout taught it the size; no later batch repeated it.
+		const timedOut = embedDocuments.mock.calls.filter(
+			([texts]) => texts.length > 2 && texts.every((text) => text.length <= 2_000),
+		);
+		expect(timedOut).toHaveLength(1);
+	});
+
+	it("cancelling while a timed-out retry batch waits sends no further request", async () => {
+		platform.isMobile = false;
+		configuredBatchSize = 4;
+		longContent = "Some sentence of the note. ".repeat(600);
+		vaultFiles = [file("long.md")];
+		let timeouts = 0;
+		embedDocuments.mockImplementation(async (texts: string[]) => {
+			if (texts.some((text) => text.length > 2_000)) {
+				throw Object.assign(new Error("input is too large to process"), { status: 400 });
+			}
+			timeouts++;
+			throw new DOMException("Request timed out after 60000ms", "TimeoutError");
+		});
+		const svc = await startService();
+		for (let i = 0; i < 100 && timeouts === 0; i++) await vi.advanceTimersByTimeAsync(100);
+		expect(timeouts).toBe(1);
+
+		const sent = embedDocuments.mock.calls.length;
+		svc.cancelIndexing(INDEX);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(embedDocuments).toHaveBeenCalledTimes(sent);
+		expect(rowsOf("long.md")).toEqual([]);
+		expect(indexStats.failedNotes ?? {}).toEqual({});
+	});
+});

@@ -3,6 +3,7 @@ import {
 	isRateLimitError,
 	isConnectionRefusedError,
 	isDocumentRejectionError,
+	isInputTooLargeError,
 	isProviderUnreachableError,
 	isRequestTimeoutError,
 } from "../../src/lib/transportErrors";
@@ -122,5 +123,28 @@ describe("isRateLimitError", () => {
 	it("is false for other statuses and transport errors", () => {
 		expect(isRateLimitError({ status: 400 })).toBe(false);
 		expect(isRateLimitError(new Error("fetch failed"))).toBe(false);
+	});
+});
+
+describe("isInputTooLargeError", () => {
+	const err = (message: string, status?: number) => Object.assign(new Error(message), { status });
+
+	it("recognises the servers' different wordings, whatever the status", () => {
+		const llamaCpp =
+			"input (3102 tokens) is too large to process. increase the physical batch size (current batch size: 3072)";
+		expect(isInputTooLargeError(err(llamaCpp, 400))).toBe(true);
+		expect(isInputTooLargeError(err(llamaCpp, 500))).toBe(true);
+		expect(isInputTooLargeError(err("the input length exceeds the context length", 400))).toBe(true);
+		expect(isInputTooLargeError(err("This model's maximum context length is 8192 tokens", 400))).toBe(true);
+		expect(isInputTooLargeError(err("`inputs` must have less than 512 tokens. Given: 600", 422))).toBe(true);
+		expect(isInputTooLargeError(err("rejected", 413))).toBe(true);
+		expect(isInputTooLargeError(new Error("wrapped", { cause: err(llamaCpp) }))).toBe(true);
+	});
+
+	it("leaves rate limits, timeouts and other rejections alone", () => {
+		expect(isInputTooLargeError(err("Request too large for model: tokens per min", 429))).toBe(false);
+		expect(isInputTooLargeError(new DOMException("Request timed out, took too long", "TimeoutError"))).toBe(false);
+		expect(isInputTooLargeError(err("content policy", 400))).toBe(false);
+		expect(isInputTooLargeError(err("Connection error."))).toBe(false);
 	});
 });

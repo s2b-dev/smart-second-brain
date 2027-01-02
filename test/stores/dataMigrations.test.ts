@@ -100,4 +100,17 @@ describe("dataMigrations", () => {
 		expect(data.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
 		expect("chatOpenLocation" in data).toBe(false);
 	});
+
+	// Notes refused only for their oversized CJK chunks get another try (#543).
+	it("v16 → v17 forgets the notes embedding providers rejected, but not the empty ones", () => {
+		const data = {
+			schemaVersion: 16,
+			embeddingIndexes: [{ id: "a:b", failedNotes: { "ko.md": 1 }, emptyNotes: { "blank.md": 2 } }],
+		} as unknown as PluginData;
+
+		runMigrations(data);
+
+		expect(data.embeddingIndexes[0].failedNotes).toBeUndefined();
+		expect(data.embeddingIndexes[0].emptyNotes).toEqual({ "blank.md": 2 });
+	});
 });

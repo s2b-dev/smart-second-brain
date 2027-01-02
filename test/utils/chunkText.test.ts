@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chunkText } from "../../src/utils/chunkText";
+import { chunkText, textSize } from "../../src/utils/chunkText";
 
 describe("chunkText", () => {
 	it("returns a single title-prefixed chunk for a small note", () => {
@@ -484,5 +484,62 @@ describe("chunkText heading levels", () => {
 
 		expect(chunkText(fenced.join("\r\n"), "T", 32_764)).toHaveLength(2);
 		expect(chunkText(indented.join("\r\n"), "T", 32_764)).toHaveLength(2);
+	});
+});
+
+describe("chunk sizing by script (#543)", () => {
+	const bodies = (text: string, max: number) =>
+		chunkText(text, "T", max).map((c) => c.content.replace(/^Note: T\n\n/, ""));
+
+	it("sizes ordinary text by length and CJK characters at three each", () => {
+		expect(textSize("Plain text, naïve café — Привет 123")).toBe("Plain text, naïve café — Привет 123".length);
+		expect(textSize("안녕")).toBe(6);
+		expect(textSize("漢字かなカナ")).toBe(18);
+		expect(textSize("。「」！")).toBe(12);
+		// A Han character outside the BMP is two UTF-16 units but still one character.
+		expect(textSize("𠮷")).toBe(3);
+		expect(textSize("abc 한글")).toBe(4 + 6);
+	});
+
+	it("keeps every chunk of a long Korean note within the budget", () => {
+		const text = Array.from({ length: 80 }, () => "이것은 색인을 위한 긴 한국어 문장입니다.").join(" ");
+		const chunks = chunkText(text, "노트", 600);
+		expect(chunks.length).toBeGreaterThan(1);
+		for (const chunk of chunks) {
+			expect(textSize(chunk.content)).toBeLessThanOrEqual(600);
+			expect(chunk.content.endsWith("입니다.")).toBe(true);
+		}
+	});
+
+	it("only shrinks the chunks holding dense text in a mixed note", () => {
+		const english = "word ".repeat(100).trim(); // 499
+		const korean = "가".repeat(400); // 1200
+		const chunks = chunkText(`## En\n${english}\n\n## Ko\n${korean}`, "T", 600);
+		expect(chunks.filter((c) => c.content.includes("# En"))).toHaveLength(1);
+		expect(chunks.filter((c) => c.content.includes("# Ko")).length).toBeGreaterThan(1);
+	});
+
+	it("cuts Japanese after the terminator and its closing quote, adding no spaces", () => {
+		const text = "「今日は晴れです。」明日は雨が降ります。週末はどうですか？".repeat(6);
+		const pieces = bodies(text, 200);
+		expect(pieces.length).toBeGreaterThan(1);
+		expect(pieces.join("")).toBe(text);
+		for (const piece of pieces) expect(piece).toMatch(/(?:。」|。|？)$/);
+		for (const piece of pieces) expect(piece.startsWith("」")).toBe(false);
+	});
+
+	it("cuts a sentence that is too long between words", () => {
+		const words = Array.from({ length: 80 }, (_, i) => `word${i}`);
+		const pieces = bodies(words.join(" "), 100);
+		expect(pieces.length).toBeGreaterThan(1);
+		expect(pieces.flatMap((p) => p.split(" "))).toEqual(words);
+	});
+
+	it("never cuts a surrogate pair, and loses nothing in a hard cut", () => {
+		const text = "😀".repeat(101);
+		const pieces = bodies(text, 60);
+		expect(pieces.join("")).toBe(text);
+		for (const piece of pieces) expect(piece.isWellFormed?.() ?? true).toBe(true);
+		for (const piece of pieces) expect(piece.length % 2).toBe(0);
 	});
 });

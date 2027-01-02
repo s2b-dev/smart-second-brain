@@ -127,6 +127,24 @@ export function isDocumentRejectionError(error: unknown): boolean {
 	return status === 400 || status === 413 || status === 422;
 }
 
+/** How the embedding servers in play say an input has too many tokens. */
+const INPUT_TOO_LARGE_RE =
+	/too (?:large|long)|(?:context|input|sequence) length|physical batch size|must have less than \d+ tokens/i;
+
+/**
+ * True when the provider refused an input for having too many tokens. Matched on
+ * the message as well as the status, since servers disagree on the status (400,
+ * 413, and 500 from older llama.cpp builds). Rate limits ("request too large ...
+ * tokens per min"), auth failures and timeouts are not about the input's size.
+ */
+export function isInputTooLargeError(error: unknown): boolean {
+	const status = errorStatus(error);
+	if (status === 413) return true;
+	if (status === 401 || status === 403 || status === 429) return false;
+	if (isRequestTimeoutError(error)) return false;
+	return errorTexts(error).some((text) => INPUT_TOO_LARGE_RE.test(text));
+}
+
 /**
  * True when the provider is rate limiting us (HTTP 429). Like a transport
  * failure it hits every remaining request the same way, so a bulk run should

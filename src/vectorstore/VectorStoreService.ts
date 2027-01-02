@@ -29,7 +29,7 @@ import {
 import { describeBulkProgress } from "../search/bulkProgress";
 import { ensureProviderRegistered } from "../providers/registrySync";
 import { getData } from "../stores/dataStore.svelte";
-import { chunkText } from "../utils/chunkText";
+import { chunkText, type TextChunk, textSize } from "../utils/chunkText";
 import {
 	DRAWING_MODIFY_DEBOUNCE_MS,
 	getEmbeddableVaultFiles,
@@ -44,6 +44,7 @@ import { matchesPathPrefix } from "../utils/pathUtils";
 import {
 	isConnectionRefusedError,
 	isDocumentRejectionError,
+	isInputTooLargeError,
 	isProviderUnreachableError,
 	isRateLimitError,
 	isRequestTimeoutError,
@@ -178,9 +179,9 @@ const LMSTUDIO_LIMITS_REFRESH_MS = 60_000;
  * Chars per token for sizing chunks against a model's input cap.
  *
  * Four is the usual English-prose figure, but a chunk budget has to hold for
- * the densest content a note can contain — JSON, code, tables and non-Latin
- * scripts tokenize at 2–3 chars per token — and an overshoot is a rejected (or
- * silently truncated) chunk. Estimating low costs a few more, smaller chunks
+ * dense content too — JSON, code and tables tokenize at 2–3 chars per token —
+ * and an overshoot is a rejected (or silently truncated) chunk. Chinese,
+ * Japanese and Korean are denser still; `textSize` weighs those characters. Estimating low costs a few more, smaller chunks
  * on prose; estimating high dropped whole notes from the index (#485).
  */
 const CHARS_PER_TOKEN = 3;
@@ -198,6 +199,9 @@ const CHARS_PER_TOKEN = 3;
  * windows keep their own, smaller limit.
  */
 const MAX_EMBED_CHUNK_TOKENS = 2048;
+
+/** Smallest chunk budget tried for a note the provider rejects as too large (~128 tokens). */
+const MIN_EMBED_CHUNK_CHARS = 384;
 
 /**
  * Over-fetch factor for semantic search. A note is stored as one vector per
@@ -978,6 +982,62 @@ export class VectorStoreService {
 		texts: string[],
 	): Promise<number[][]> {
 		return embeddings.embedDocuments(texts.map((text) => formatRetrievalDocument(model.model, text)));
+	}
+
+	/**
+	 * Embed a note again in smaller chunks after the provider rejected one as too
+	 * large. The chunk budget is an estimate, and a local server's real limit
+	 * (llama.cpp's physical batch size) is reported nowhere, so halve until it
+	 * fits. Throws the last rejection when even the smallest chunks are refused.
+	 *
+	 * A batch that times out is halved too, as in `embedBatch`; `onBatchShrunk`
+	 * hands the size that is left to the caller, for its later requests.
+	 */
+	private async embedInSmallerChunks(
+		file: TFile,
+		content: string,
+		rejected: { chunkSize: number; error: unknown },
+		initialBatchSize: number,
+		embed: (texts: string[]) => Promise<number[][]>,
+		onBatchShrunk?: (batchSize: number) => void,
+	): Promise<{ chunks: TextChunk[]; vectors: number[][] }> {
+		let { chunkSize, error } = rejected;
+		let batchSize = initialBatchSize;
+		// The title rides on every chunk; leave at least as much room for the text.
+		const minBudget = Math.max(MIN_EMBED_CHUNK_CHARS, 2 * textSize(file.basename));
+		for (;;) {
+			if (chunkSize <= minBudget) throw error;
+			const budget = Math.max(minBudget, Math.floor(chunkSize / 2));
+			const chunks = chunkText(content, file.basename, budget);
+			Logger.warn(
+				`[VectorStore] ${file.path} is too large for the model; retrying as ${chunks.length} smaller chunks`,
+			);
+			try {
+				const vectors: number[][] = [];
+				const queue = [...chunks];
+				while (queue.length > 0) {
+					const batch = takeEmbeddingBatch(queue, batchSize, (chunk) => chunk.content);
+					let embedded: number[][];
+					try {
+						embedded = await embed(batch.map((chunk) => chunk.content));
+					} catch (batchError) {
+						if (!isRequestTimeoutError(batchError) || batch.length === 1) throw batchError;
+						batchSize = Math.ceil(batch.length / 2);
+						onBatchShrunk?.(batchSize);
+						queue.unshift(...batch);
+						await bulkPause(this.UNREACHABLE_RETRY_PAUSE_MS);
+						continue;
+					}
+					// By position, so a short answer leaves a hole instead of shifting the rest.
+					for (let i = 0; i < batch.length; i++) vectors.push(embedded?.[i] ?? []);
+				}
+				return { chunks, vectors };
+			} catch (retryError) {
+				if (this.isUserCancellation(retryError) || !isInputTooLargeError(retryError)) throw retryError;
+				error = retryError;
+				chunkSize = budget;
+			}
+		}
 	}
 
 	/**
@@ -1934,38 +1994,43 @@ export class VectorStoreService {
 		// and a kill mid-run never leaves part of a note behind. A note's chunks
 		// may span batches, so their vectors wait here meanwhile — at most a
 		// batch's worth plus the note in progress.
-		const pendingNotes = new Map<string, { mtime: number; expected: number; vectors: Map<number, Float32Array> }>();
-		const writeVector = async (entry: ChunkEntry, vector: number[]) => {
+		const pendingNotes = new Map<
+			string,
+			{ mtime: number; content: string; expected: number; vectors: Map<number, Float32Array> }
+		>();
+		const writeNote = async (path: string, mtime: number, vectors: Float32Array[]) => {
 			if (!dimensionsRecorded) {
 				dimensionsRecorded = true;
-				this.recordDimensions(inst.indexId, vector.length);
+				this.recordDimensions(inst.indexId, vectors[0].length);
 			}
+			const docs: DocumentVector[] = vectors.map((vector, chunkIndex) => ({
+				id: makeChunkId(path, chunkIndex),
+				path,
+				mtime,
+				chunkIndex,
+				vector,
+			}));
+			await inst.store.putNote(docs);
+			indexedChunks += docs.length;
+			noteIndexed(path);
+			this.clearNoteFailure(inst, path);
+		};
+		const writeVector = async (entry: ChunkEntry, vector: number[]) => {
 			const path = entry.file.path;
 			const note = pendingNotes.get(path);
 			if (!note) return; // a sibling chunk failed; the note is dropped whole
 			note.vectors.set(entry.chunkIndex, new Float32Array(vector));
 			if (note.vectors.size < note.expected) return;
 			pendingNotes.delete(path);
-
-			const docs: DocumentVector[] = [...note.vectors.entries()]
-				.sort(([a], [b]) => a - b)
-				.map(([chunkIndex, chunkVector]) => ({
-					id: makeChunkId(path, chunkIndex),
-					path,
-					mtime: note.mtime,
-					chunkIndex,
-					vector: chunkVector,
-				}));
-			await inst.store.putNote(docs);
-			indexedChunks += docs.length;
-			noteIndexed(path);
-			this.clearNoteFailure(inst, path);
+			const vectors = [...note.vectors.entries()].sort(([a], [b]) => a - b).map(([, chunkVector]) => chunkVector);
+			await writeNote(path, note.mtime, vectors);
 		};
 
 		// A note that lost any chunk is not written at all: its remaining chunks
 		// are dropped from the run, nothing of it reaches the store, and the next
-		// validation pass re-indexes it whole.
-		const failedPaths = new Set<string>();
+		// validation pass re-indexes it whole. Notes re-embedded in smaller chunks
+		// are settled too: the chunks still queued for them are obsolete.
+		const settledPaths = new Set<string>();
 		/**
 		 * `remember` records the note so validation leaves it alone until it
 		 * changes. Only a rejection of *this* note earns that
@@ -1975,7 +2040,7 @@ export class VectorStoreService {
 		 * fixed, and an empty result says something about the call, not the note.
 		 */
 		const noteFailed = async (entry: ChunkEntry, reason: SkipReason, remember = true) => {
-			failedPaths.add(entry.file.path);
+			settledPaths.add(entry.file.path);
 			pendingNotes.delete(entry.file.path);
 			noteSkipped(entry.file.path, reason);
 			if (remember && !provisionallyChunked.has(entry.file.path)) {
@@ -1990,7 +2055,7 @@ export class VectorStoreService {
 
 		/** Embed and store one batch. Resolves false when the run must stop. */
 		const embedBatch = async (queued: ChunkEntry[]): Promise<boolean> => {
-			const batch = queued.filter((entry) => !failedPaths.has(entry.file.path));
+			const batch = queued.filter((entry) => !settledPaths.has(entry.file.path));
 			if (batch.length === 0) return true;
 			batchNumber++;
 			// In the extraction tail the notice names the PDF being read instead.
@@ -2019,7 +2084,7 @@ export class VectorStoreService {
 					return true;
 				}
 				for (let j = 0; j < batch.length; j++) {
-					if (failedPaths.has(batch[j].file.path)) continue;
+					if (settledPaths.has(batch[j].file.path)) continue;
 					if (!vectors[j]) {
 						Logger.error(`[VectorStore] Empty vector for ${batch[j].file.path}`);
 						await noteFailed(batch[j], "embed-error");
@@ -2070,7 +2135,7 @@ export class VectorStoreService {
 				// whole run; a batch is never written off as skipped for a
 				// transport failure, so a blip cannot drop notes from a build that
 				// goes on to report success.
-				if (isProviderUnreachableError(error)) {
+				if (isProviderUnreachableError(error) && !isInputTooLargeError(error)) {
 					consecutiveUnreachable++;
 					if (this.abortForUnreachableProvider(inst, error, consecutiveUnreachable)) return false;
 					Logger.warn(`[VectorStore] Retrying batch ${batchNumber} once after a transport failure`);
@@ -2083,7 +2148,7 @@ export class VectorStoreService {
 
 				for (const entry of batch) {
 					if (aborted()) return false;
-					if (failedPaths.has(entry.file.path)) continue;
+					if (settledPaths.has(entry.file.path)) continue;
 					let vector: number[] | undefined;
 					try {
 						// A document, so `embedDocuments` — `embedQuery` is the query
@@ -2092,7 +2157,49 @@ export class VectorStoreService {
 							inst,
 							this.embedDocumentsFor(embeddings, model, [entry.embedText]),
 						);
-					} catch (entryError) {
+					} catch (caught) {
+						let entryError = caught;
+						const note = pendingNotes.get(entry.file.path);
+						if (note && isInputTooLargeError(entryError)) {
+							let resplit: Awaited<ReturnType<typeof this.embedInSmallerChunks>> | undefined;
+							try {
+								resplit = await this.embedInSmallerChunks(
+									entry.file,
+									note.content,
+									{ chunkSize: textSize(entry.embedText), error: entryError },
+									batchSize,
+									async (texts) => {
+										// Cancelled between requests: send no further one.
+										if (aborted()) throw new DOMException("Indexing cancelled", "AbortError");
+										return this.embedWithCancellation(
+											inst,
+											this.embedDocumentsFor(embeddings, model, texts),
+										);
+									},
+									(size) => {
+										batchSize = size;
+									},
+								);
+							} catch (resplitError) {
+								entryError = resplitError;
+							}
+							if (resplit) {
+								if (aborted()) return false;
+								if (resplit.vectors.some((v) => v.length === 0)) {
+									Logger.error(`[VectorStore] Empty vector for ${entry.file.path}`);
+									await noteFailed(entry, "embed-error", false);
+									continue;
+								}
+								settledPaths.add(entry.file.path);
+								pendingNotes.delete(entry.file.path);
+								await writeNote(
+									entry.file.path,
+									note.mtime,
+									resplit.vectors.map((v) => new Float32Array(v)),
+								);
+								continue;
+							}
+						}
 						// Cancellation is not a per-file failure. Without this guard,
 						// aborting mid-batch fires one error Notice per remaining
 						// file and buries the "cancelled" message under them.
@@ -2185,7 +2292,7 @@ export class VectorStoreService {
 				maxContentLength = await this.getMaxEmbeddingChunkLength(inst, model);
 				if (this.isEmbedLimitProvisional(model.provider)) provisionallyChunked.add(file.path);
 				const chunks = chunkText(content, file.basename, maxContentLength);
-				pendingNotes.set(file.path, { mtime, expected: chunks.length, vectors: new Map() });
+				pendingNotes.set(file.path, { mtime, content, expected: chunks.length, vectors: new Map() });
 				for (const chunk of chunks) {
 					pending.push({
 						file,
@@ -2334,12 +2441,13 @@ export class VectorStoreService {
 		const mtime = stampForRead(file);
 		// A read that fails is a local, usually transient matter; the next
 		// validation retries the note. Only the provider's verdict is remembered.
-		let chunks: ReturnType<typeof chunkText>;
+		let content: string;
+		let chunks: TextChunk[];
 		// Whether the chunk size below is still a fallback, taken when chunking: discovery can
 		// land before the provider answers, and that answer is about these chunks.
 		let chunkedProvisionally = false;
 		try {
-			const content = await readIndexableContent(this.plugin.app.vault, file);
+			content = await readIndexableContent(this.plugin.app.vault, file);
 			if (hasNoEmbeddableText(file, content)) {
 				await this.markNoteEmpty(inst, file.path, mtime);
 				return;
@@ -2357,11 +2465,21 @@ export class VectorStoreService {
 		// leave a note partially indexed.
 		let raw: number[][];
 		try {
-			raw = await this.embedDocumentsFor(
-				embeddings,
-				model,
-				chunks.map((chunk) => chunk.content),
-			);
+			const embed = (texts: string[]) => this.embedDocumentsFor(embeddings, model, texts);
+			try {
+				raw = await embed(chunks.map((chunk) => chunk.content));
+			} catch (error) {
+				if (!isInputTooLargeError(error)) throw error;
+				const chunkSize = Math.max(...chunks.map((chunk) => textSize(chunk.content)));
+				const batchSize = this.getBatchSize(inst.indexId, model.provider);
+				({ chunks, vectors: raw } = await this.embedInSmallerChunks(
+					file,
+					content,
+					{ chunkSize, error },
+					batchSize,
+					embed,
+				));
+			}
 		} catch (error) {
 			Logger.error(`[VectorStore] Failed to embed ${file.path} (${inst.indexId}):`, error);
 			const reason = error instanceof Error ? error.message : String(error);
